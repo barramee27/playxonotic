@@ -46,6 +46,12 @@ Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA  02111-1307, USA.
 # define DP_OS_NAME		"Browser"
 # define DP_OS_STR		"browser"
 # define DP_ARCH_STR	"WASM-32"
+# define USE_GLES2		1
+# define LINK_TO_ZLIB		1
+# define LINK_TO_LIBJPEG	1
+# define LINK_TO_LIBPNG		1
+# define LINK_TO_LIBVORBIS	1
+# define DP_FREETYPE_STATIC	1
 #elif defined(__linux__)
 # define DP_OS_NAME		"Linux"
 # define DP_OS_STR		"linux"

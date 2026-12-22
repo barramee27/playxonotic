@@ -28,7 +28,197 @@
 
 #include "darkplaces.h"
 #include "image.h"
+#ifdef LINK_TO_LIBPNG
+#include <png.h>
+#endif
 #include "image_png.h"
+
+#ifdef LINK_TO_LIBPNG
+
+typedef struct png_mem_reader_s
+{
+	const unsigned char *buf;
+	size_t len;
+	size_t pos;
+} png_mem_reader_t;
+
+static void PNG_StaticReadFn(png_structp png_ptr, png_bytep data, png_size_t length)
+{
+	png_mem_reader_t *r = (png_mem_reader_t *)png_get_io_ptr(png_ptr);
+	size_t avail = (r->pos < r->len) ? (r->len - r->pos) : 0;
+	if (avail < length)
+	{
+		if (avail > 0)
+			memcpy(data, r->buf + r->pos, avail);
+		memset(data + avail, 0, length - avail);
+		r->pos = r->len;
+		return;
+	}
+	memcpy(data, r->buf + r->pos, length);
+	r->pos += length;
+}
+
+static void PNG_StaticWriteFn(png_structp png_ptr, png_bytep data, png_size_t length)
+{
+	qfile_t *file = (qfile_t *)png_get_io_ptr(png_ptr);
+	FS_Write(file, data, length);
+}
+
+static void PNG_StaticFlushFn(png_structp png_ptr)
+{
+	(void)png_ptr;
+}
+
+static void PNG_StaticErrorFn(png_structp png_ptr, png_const_charp message)
+{
+	Con_Printf(CON_ERROR "PNG_LoadImage: error: %s\n", message);
+	longjmp(png_jmpbuf(png_ptr), 1);
+}
+
+static void PNG_StaticWarningFn(png_structp png_ptr, png_const_charp message)
+{
+	(void)png_ptr;
+	Con_Printf(CON_WARN "PNG_LoadImage: warning: %s\n", message);
+}
+
+qbool PNG_OpenLibrary(void) { return true; }
+void PNG_CloseLibrary(void) {}
+
+unsigned char *PNG_LoadImage_BGRA(const unsigned char *raw, int filesize, int *miplevel)
+{
+	png_structp png;
+	png_infop info;
+	png_mem_reader_t reader;
+	png_uint_32 width, height, y;
+	int bit_depth, color_type, interlace, compression, filter;
+	png_size_t rowbytes;
+	unsigned char **rowptrs = NULL;
+	unsigned char *imagedata = NULL;
+	unsigned int c;
+
+	(void)miplevel;
+	if (!raw || filesize < 8 || png_sig_cmp(raw, 0, 8))
+		return NULL;
+
+	png = png_create_read_struct(PNG_LIBPNG_VER_STRING, NULL, PNG_StaticErrorFn, PNG_StaticWarningFn);
+	if (!png)
+		return NULL;
+	info = png_create_info_struct(png);
+	if (!info)
+	{
+		png_destroy_read_struct(&png, NULL, NULL);
+		return NULL;
+	}
+
+	if (setjmp(png_jmpbuf(png)))
+	{
+		if (imagedata) Mem_Free(imagedata);
+		if (rowptrs) Mem_Free(rowptrs);
+		png_destroy_read_struct(&png, &info, NULL);
+		return NULL;
+	}
+
+	reader.buf = raw;
+	reader.len = (size_t)filesize;
+	reader.pos = 0;
+	png_set_read_fn(png, &reader, PNG_StaticReadFn);
+	png_read_info(png, info);
+	png_get_IHDR(png, info, &width, &height, &bit_depth, &color_type, &interlace, &compression, &filter);
+
+	if (bit_depth == 16)
+		png_set_strip_16(png);
+	if (color_type == PNG_COLOR_TYPE_PALETTE)
+		png_set_palette_to_rgb(png);
+	if (color_type == PNG_COLOR_TYPE_GRAY && bit_depth < 8)
+		png_set_expand_gray_1_2_4_to_8(png);
+	if (color_type == PNG_COLOR_TYPE_GRAY || color_type == PNG_COLOR_TYPE_GRAY_ALPHA)
+		png_set_gray_to_rgb(png);
+	if (png_get_valid(png, info, PNG_INFO_tRNS))
+		png_set_tRNS_to_alpha(png);
+	if (!(color_type & PNG_COLOR_MASK_ALPHA))
+		png_set_filler(png, 0xFF, PNG_FILLER_AFTER);
+
+	png_read_update_info(png, info);
+	rowbytes = png_get_rowbytes(png, info);
+	rowptrs = (unsigned char **)Mem_Alloc(tempmempool, height * sizeof(*rowptrs));
+	imagedata = (unsigned char *)Mem_Alloc(tempmempool, height * rowbytes);
+	if (!rowptrs || !imagedata)
+	{
+		if (imagedata) Mem_Free(imagedata);
+		if (rowptrs) Mem_Free(rowptrs);
+		png_destroy_read_struct(&png, &info, NULL);
+		return NULL;
+	}
+	for (y = 0; y < height; y++)
+		rowptrs[y] = imagedata + y * rowbytes;
+	png_read_image(png, rowptrs);
+	Mem_Free(rowptrs);
+	rowptrs = NULL;
+	png_read_end(png, NULL);
+	png_destroy_read_struct(&png, &info, NULL);
+
+	image_width = (int)width;
+	image_height = (int)height;
+	for (y = 0; y < width * height * 4; y += 4)
+	{
+		c = imagedata[y + 0];
+		imagedata[y + 0] = imagedata[y + 2];
+		imagedata[y + 2] = (unsigned char)c;
+	}
+	return imagedata;
+}
+
+qbool PNG_SaveImage_preflipped(const char *filename, int width, int height, qbool has_alpha, unsigned char *data)
+{
+	qfile_t *file = NULL;
+	png_structp png;
+	png_infop info;
+	unsigned int offset, linesize;
+	int passes, i, j;
+
+	png = png_create_write_struct(PNG_LIBPNG_VER_STRING, NULL, PNG_StaticErrorFn, PNG_StaticWarningFn);
+	if (!png)
+		return false;
+	info = png_create_info_struct(png);
+	if (!info)
+	{
+		png_destroy_write_struct(&png, NULL);
+		return false;
+	}
+	if (setjmp(png_jmpbuf(png)))
+	{
+		png_destroy_write_struct(&png, &info);
+		if (file) FS_Close(file);
+		return false;
+	}
+	file = FS_OpenRealFile(filename, "wb", true);
+	if (!file)
+	{
+		png_destroy_write_struct(&png, &info);
+		return false;
+	}
+	png_set_write_fn(png, file, PNG_StaticWriteFn, PNG_StaticFlushFn);
+	png_set_compression_level(png, 1);
+	png_set_IHDR(png, info, (png_uint_32)width, (png_uint_32)height, 8,
+		has_alpha ? PNG_COLOR_TYPE_RGB_ALPHA : PNG_COLOR_TYPE_RGB,
+		PNG_INTERLACE_ADAM7, PNG_COMPRESSION_TYPE_DEFAULT, PNG_FILTER_TYPE_DEFAULT);
+	png_set_filter(png, 0, PNG_NO_FILTERS);
+	png_write_info(png, info);
+	png_set_packing(png);
+	png_set_bgr(png);
+	passes = png_set_interlace_handling(png);
+	linesize = (unsigned int)(width * (has_alpha ? 4 : 3));
+	offset = linesize * (unsigned int)(height - 1);
+	for (i = 0; i < passes; ++i)
+		for (j = 0; j < height; ++j)
+			png_write_row(png, &data[offset - (unsigned int)j * linesize]);
+	png_write_end(png, NULL);
+	png_destroy_write_struct(&png, &info);
+	FS_Close(file);
+	return true;
+}
+
+#else /* !LINK_TO_LIBPNG */
 
 
 static void				(*qpng_set_sig_bytes)		(void*, int);
@@ -555,3 +745,4 @@ qbool PNG_SaveImage_preflipped (const char *filename, int width, int height, qbo
 
 	return true;
 }
+#endif /* !LINK_TO_LIBPNG */

@@ -18,26 +18,22 @@ var xonotic_args = [
 	"-xonotic", "-basedir", "/xonotic",
 	"+r_texture_dds_swdecode", "1",
 	"+gl_texturecompression", "1",
-	"+gl_picmip", "2",
+	"+gl_picmip", "0",
 	"+cl_netfps", "60",
 	"+rate", "100000",
 	"+vid_sRGB", "0",
+	"+vid_fullscreen", "0",
 	"+vid_desktopfullscreen", "0",
 	/* Must be on so sys_wasm.c em_on_resize() updates vid_width/vid_height on browser resize. */
 	"+vid_resizable", "1",
-	"+r_hdr_scenebrightness", "1.25",
-	"+r_ambient", "8",
-	"+r_shadow_realtime_dlight", "0",
-	"+r_shadow_realtime_world", "0",
-	"+r_bloom", "0",
-	"+r_coronas", "0",
-	"+r_water", "0",
-	"+r_glsl_deluxemapping", "0",
+	"+r_glsl_deluxemapping", "1",
+	"+r_hdr_scenebrightness", "1",
+	"+r_viewfbo", "0",
+	"+r_water", "1",
+	"+r_water_resolutionmultiplier", "0.5",
 	"+vid_vsync", "0",
 	"+cl_maxfps", "60",
-	"+menu_maxfps", "30",
-	"+r_drawdecals", "0",
-	"+cl_particles_quality", "0.2",
+	"+cl_particles_quality", "0.5",
 	"+m_yaw", "0.05",
 	"+m_pitch", "0.05",
 	"+g_weapondamagefactor", "0.7",
@@ -74,7 +70,7 @@ try {
 	_urlParms = new URLSearchParams(window.location.search);
 	var argsParam = _urlParms.get("args");
 	if (argsParam) {
-		xonotic_args = xonotic_args.concat(argsParam.split(" "));
+		xonotic_args = xonotic_args.concat(argsParam.trim().split(/\s+/).filter(Boolean));
 	}
 	var nameParam = _urlParms.get("name");
 	if (nameParam) {
@@ -236,13 +232,12 @@ try {
 // URLs are: <gameBase> + relpath  e.g. https://playxonotic.com/game/data/foo.pk3
 // ---------------------------------------------------------------------------
 var pk3Files = [
-	{ relpath: 'data/font-unifont-20230620.pk3',  path: '/xonotic/data/font-unifont-20230620.pk3',  label: 'Unicode Font', sizeMB: 12 },
+	{ relpath: 'data/font-unifont-20230620.pk3',  path: '/xonotic/data/font-unifont-20230620.pk3',  label: 'Unicode Font', sizeMB: 3 },
 	{ relpath: 'data/font-xolonium-20230620.pk3',  path: '/xonotic/data/font-xolonium-20230620.pk3',  label: 'UI Font', sizeMB: 1 },
-	{ relpath: 'data/xonotic-20230620-xoncompat.pk3',  path: '/xonotic/data/xonotic-20230620-xoncompat.pk3',  label: 'Compatibility Data', sizeMB: 28 },
+	{ relpath: 'data/xonotic-20230620-xoncompat.pk3',  path: '/xonotic/data/xonotic-20230620-xoncompat.pk3',  label: 'Compatibility Data', sizeMB: 3 },
 	{ relpath: 'key_0.d0pk',  path: '/xonotic/key_0.d0pk',  label: 'Game Key', sizeMB: 1 },
 	{ relpath: 'data/xonotic-20230620-data.pk3',  path: '/xonotic/data/xonotic-20230620-data.pk3',  label: 'Game Data',  sizeMB: 318 },
-	{ relpath: 'data/xonotic-20230620-maps.pk3',  path: '/xonotic/data/xonotic-20230620-maps.pk3',  label: 'Maps',       sizeMB: 626 },
-	{ relpath: 'data/zz_playxonotic_mod.pk3',  path: '/xonotic/data/zz_playxonotic_mod.pk3',  label: 'Custom Logic', sizeMB: 2 }
+	{ relpath: 'data/xonotic-20230620-maps.pk3',  path: '/xonotic/data/xonotic-20230620-maps.pk3',  label: 'Maps',       sizeMB: 626 }
 ];
 
 // Bump when loader logic changes so stale Cache API entries are not reused.
@@ -281,17 +276,15 @@ function fetchPK3(file, depName) {
 		? window._xonoticAssetBases
 		: [ new URL("/game/", window.location.href).href ];
 	var key = file.relpath;
-	window._pk3Progress[key] = { loaded: 0, total: file.sizeMB * 1048576, label: file.label, done: false };
 
-	/* Emscripten --preload-file already placed this in MEMFS; do not block on HTTP. */
 	if (fileExistsInFS(file.path)) {
-		window._pk3Progress[key].loaded = window._pk3Progress[key].total;
-		window._pk3Progress[key].done = true;
 		try {
 			console.log("Using embedded package data:", file.label, file.path);
 		} catch (e) {}
 		return;
 	}
+
+	window._pk3Progress[key] = { loaded: 0, total: file.sizeMB * 1048576, label: file.label, done: false };
 
 	Module.addRunDependency(depName);
 

@@ -980,10 +980,19 @@ int R_Mesh_CreateFramebufferObject(rtexture_t *depthtexture, rtexture_t *colorte
 		// GL_ARB_framebuffer_object (GL3-class hardware) - depth stencil attachment
 #endif
 
-#ifdef USE_GLES2
+#if defined(USE_GLES2) && !defined(__EMSCRIPTEN__)
 		// FIXME: separate stencil attachment on GLES
 		if (depthtexture  && depthtexture->texnum ) { qglFramebufferTexture2D(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT  , depthtexture->gltexturetypeenum , depthtexture->texnum , 0);CHECKGLERROR }
 		if (depthtexture  && depthtexture->renderbuffernum ) { qglFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT  , GL_RENDERBUFFER, depthtexture->renderbuffernum );CHECKGLERROR }
+#elif defined(__EMSCRIPTEN__)
+		if (depthtexture  && depthtexture->texnum )
+		{
+			qglFramebufferTexture2D(GL_FRAMEBUFFER, depthtexture->glisdepthstencil ? GL_DEPTH_STENCIL_ATTACHMENT : GL_DEPTH_ATTACHMENT, depthtexture->gltexturetypeenum, depthtexture->texnum, 0);CHECKGLERROR
+		}
+		if (depthtexture  && depthtexture->renderbuffernum )
+		{
+			qglFramebufferRenderbuffer(GL_FRAMEBUFFER, depthtexture->glisdepthstencil ? GL_DEPTH_STENCIL_ATTACHMENT : GL_DEPTH_ATTACHMENT, GL_RENDERBUFFER, depthtexture->renderbuffernum);CHECKGLERROR
+		}
 #else
 		if (depthtexture  && depthtexture->texnum )
 		{
@@ -1501,7 +1510,7 @@ void GL_Clear(int mask, const float *colorvalue, float depthvalue, int stencilva
 		if (mask & GL_DEPTH_BUFFER_BIT)
 		{
 #ifdef USE_GLES2
-			//qglClearDepthf(depthvalue);CHECKGLERROR
+			qglClearDepthf(depthvalue);CHECKGLERROR
 #else
 			qglClearDepth(depthvalue);CHECKGLERROR
 #endif

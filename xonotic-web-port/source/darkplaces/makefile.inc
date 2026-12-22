@@ -251,13 +251,15 @@ XONOTIC_WASM_PRELOADS ?= $(strip \
 	$(call xembed_file,key_0.d0pk,/xonotic/key_0.d0pk) \
 	$(call xembed_file,xonotic-20230620-data.pk3,/xonotic/data/xonotic-20230620-data.pk3) \
 	$(call xembed_file,xonotic-20230620-maps.pk3,/xonotic/data/xonotic-20230620-maps.pk3) \
-	$(call xembed_file,zz_playxonotic_mod.pk3,/xonotic/data/zz_playxonotic_mod.pk3) \
 	)
 
 LDFLAGS_WASMJS=$(LDFLAGS_UNIXCOMMON) -s USE_SDL=2 \
                                    -s USE_LIBPNG=1 \
                                    -s USE_LIBJPEG=1 \
                                    -s USE_ZLIB=1 \
+                                   -s USE_OGG=1 \
+                                   -s USE_VORBIS=1 \
+                                   -s USE_FREETYPE=1 \
                                    -s INITIAL_MEMORY=128mb \
                                    -s MAXIMUM_MEMORY=4gb \
                                    -s SINGLE_FILE \
@@ -277,6 +279,9 @@ LDFLAGS_WASM=$(LDFLAGS_UNIXCOMMON) -s USE_SDL=2 \
                                    -s USE_LIBPNG=1 \
                                    -s USE_LIBJPEG=1 \
                                    -s USE_ZLIB=1 \
+                                   -s USE_OGG=1 \
+                                   -s USE_VORBIS=1 \
+                                   -s USE_FREETYPE=1 \
                                    -s INITIAL_MEMORY=128mb \
                                    -s MAXIMUM_MEMORY=4gb \
                                    -s FULL_ES3 \

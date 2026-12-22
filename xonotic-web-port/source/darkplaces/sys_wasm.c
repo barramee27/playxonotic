@@ -7,6 +7,7 @@
 #include "darkplaces.h"
 #include "fs.h"
 #include "lhnet.h"
+#include "netconn.h"
 #include "vid.h"
 
 #include <emscripten.h>
@@ -193,6 +194,7 @@ static void em_wss_f(cmd_state_t *cmd)
 		{
 			LHNET_SetWebSocketProxy(Cmd_Argv(cmd,1), Cmd_Argv(cmd,2));
 			Con_Printf("Set Websocket URL to %s and subprotocol to %s.\n", Cmd_Argv(cmd,1), Cmd_Argv(cmd,2));
+			NetConn_OpenClientPorts();
 		}
 		else
 			Con_Printf("subprotocol must be either binary or text\n");

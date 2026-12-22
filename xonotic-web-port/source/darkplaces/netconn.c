@@ -1117,7 +1117,8 @@ void NetConn_OpenClientPorts(void)
 	NetConn_OpenClientPort(net_address_ipv6.string, LHNETADDRESSTYPE_INET6, port);
 #endif
 #ifdef __EMSCRIPTEN__
-	NetConn_OpenClientPort(NULL, LHNETADDRESSTYPE_WEBSOCKET, port);
+	if (LHNET_HasWebSocketProxy())
+		NetConn_OpenClientPort(NULL, LHNETADDRESSTYPE_WEBSOCKET, port);
 #endif
 }
 

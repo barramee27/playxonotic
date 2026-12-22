@@ -765,8 +765,25 @@ void GL_Setup(void)
 
 	vid.support.amd_texture_texture4 = GL_CheckExtension("GL_AMD_texture_texture4", "-notexture4", false);
 	vid.support.arb_texture_gather = GL_CheckExtension("GL_ARB_texture_gather", "-notexturegather", false);
+#ifdef __EMSCRIPTEN__
+	// WebGL2 exposes S3TC as WEBGL_compressed_texture_s3tc (or GL_EXT_texture_compression_s3tc via Emscripten).
+	// Calling GL_CheckExtension also triggers emscripten_webgl_enable_extension so glCompressedTexImage2D accepts S3TC.
+	vid.support.ext_texture_compression_s3tc =
+		GL_CheckExtension("WEBGL_compressed_texture_s3tc", "-nos3tc", false) ||
+		GL_CheckExtension("GL_EXT_texture_compression_s3tc", "-nos3tc", false);
+	if (vid.support.ext_texture_compression_s3tc && !strstr(gl_info_extensions.string, "GL_EXT_texture_compression_s3tc"))
+	{
+		char extstr[MAX_INPUTLINE];
+		dpsnprintf(extstr, sizeof(extstr), "%s GL_EXT_texture_compression_s3tc ", gl_info_extensions.string);
+		Cvar_SetQuick(&gl_info_extensions, extstr);
+	}
+	vid.support.ext_texture_filter_anisotropic =
+		GL_CheckExtension("GL_EXT_texture_filter_anisotropic", "-noanisotropy", false) ||
+		GL_CheckExtension("EXT_texture_filter_anisotropic", "-noanisotropy", false);
+#else
 	vid.support.ext_texture_compression_s3tc = GL_CheckExtension("GL_EXT_texture_compression_s3tc", "-nos3tc", false);
 	vid.support.ext_texture_filter_anisotropic = GL_CheckExtension("GL_EXT_texture_filter_anisotropic", "-noanisotropy", false);
+#endif
 #ifndef USE_GLES2
 	vid.support.ext_texture_srgb = true; // GL3 core, but not GLES2
 #endif
@@ -797,7 +814,7 @@ void GL_Setup(void)
 	qglGetIntegerv(GL_MAX_TEXTURE_SIZE, (GLint*)&vid.maxtexturesize_2d);
 	CHECKGLERROR
 #ifdef GL_MAX_CUBE_MAP_TEXTURE_SIZE
-#ifdef USE_GLES2
+#if defined(USE_GLES2) && !defined(__EMSCRIPTEN__)
 	if (GL_CheckExtension("GL_ARB_texture_cube_map", "-nocubemap", false))
 #endif
 	{
@@ -807,7 +824,7 @@ void GL_Setup(void)
 	CHECKGLERROR
 #endif
 #ifdef GL_MAX_3D_TEXTURE_SIZE
-#ifdef USE_GLES2
+#if defined(USE_GLES2) && !defined(__EMSCRIPTEN__)
 	if (GL_CheckExtension("GL_EXT_texture3D", "-notexture3d", false)
 	 || GL_CheckExtension("GL_OES_texture3D", "-notexture3d", false))
 #endif

@@ -1,8 +1,8 @@
 #!/bin/bash
 set -e
 
-VPS_HOST="72.61.151.199"
-VPS_USER="root"
+VPS_HOST="34.15.181.87"
+VPS_USER="barramee27"
 VPS_DIR="/var/www/playxonotic"
 
 echo "=== Building frontend ==="

@@ -122,6 +122,11 @@ void LHNET_SetWebSocketProxy(const char *url, const char *protocol)
 		dpsnprintf(ws_proxy_protocol, sizeof(ws_proxy_protocol), "%s", protocol);
 	Con_Printf("WebSocket proxy set to: %s (protocol: %s)\n", ws_proxy_url, ws_proxy_protocol);
 }
+
+qbool LHNET_HasWebSocketProxy(void)
+{
+	return ws_proxy_url[0] != 0;
+}
 #endif // __EMSCRIPTEN__
 
 // for Z_Malloc/Z_Free in quake

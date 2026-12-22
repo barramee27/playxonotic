@@ -84,6 +84,16 @@ textypeinfo_t;
 #define GL_BGRA					0x80E1
 
 // framebuffer texture formats
+#ifdef __EMSCRIPTEN__
+// WebGL 2 (OpenGL ES 3.0) natively supports 24-bit depth and 24/8 depth-stencil buffers, plus S3TC when enabled.
+static textypeinfo_t textype_shadowmap16_comp            = {"shadowmap16_comp",         TEXTYPE_SHADOWMAP16_COMP     ,  2,  2,  2.0f, GL_DEPTH_COMPONENT16              , GL_DEPTH_COMPONENT, GL_UNSIGNED_SHORT};
+static textypeinfo_t textype_shadowmap16_raw             = {"shadowmap16_raw",          TEXTYPE_SHADOWMAP16_RAW      ,  2,  2,  2.0f, GL_DEPTH_COMPONENT16              , GL_DEPTH_COMPONENT, GL_UNSIGNED_SHORT};
+static textypeinfo_t textype_shadowmap24_comp            = {"shadowmap24_comp",         TEXTYPE_SHADOWMAP24_COMP     ,  4,  4,  4.0f, GL_DEPTH_COMPONENT24              , GL_DEPTH_COMPONENT, GL_UNSIGNED_INT  };
+static textypeinfo_t textype_shadowmap24_raw             = {"shadowmap24_raw",          TEXTYPE_SHADOWMAP24_RAW      ,  4,  4,  4.0f, GL_DEPTH_COMPONENT24              , GL_DEPTH_COMPONENT, GL_UNSIGNED_INT  };
+static textypeinfo_t textype_depth16                     = {"depth16",                  TEXTYPE_DEPTHBUFFER16        ,  2,  2,  2.0f, GL_DEPTH_COMPONENT16              , GL_DEPTH_COMPONENT, GL_UNSIGNED_SHORT};
+static textypeinfo_t textype_depth24                     = {"depth24",                  TEXTYPE_DEPTHBUFFER24        ,  4,  4,  4.0f, GL_DEPTH_COMPONENT24              , GL_DEPTH_COMPONENT, GL_UNSIGNED_INT  };
+static textypeinfo_t textype_depth24stencil8             = {"depth24stencil8",          TEXTYPE_DEPTHBUFFER24STENCIL8,  4,  4,  4.0f, GL_DEPTH24_STENCIL8               , GL_DEPTH_STENCIL  , GL_UNSIGNED_INT_24_8};
+#else
 // GLES2 devices rarely support depth textures, so we actually use a renderbuffer there
 static textypeinfo_t textype_shadowmap16_comp            = {"shadowmap16_comp",         TEXTYPE_SHADOWMAP16_COMP     ,  2,  2,  2.0f, GL_DEPTH_COMPONENT16              , GL_DEPTH_COMPONENT, GL_UNSIGNED_SHORT};
 static textypeinfo_t textype_shadowmap16_raw             = {"shadowmap16_raw",          TEXTYPE_SHADOWMAP16_RAW      ,  2,  2,  2.0f, GL_DEPTH_COMPONENT16              , GL_DEPTH_COMPONENT, GL_UNSIGNED_SHORT};
@@ -92,9 +102,10 @@ static textypeinfo_t textype_shadowmap24_raw             = {"shadowmap24_raw",  
 static textypeinfo_t textype_depth16                     = {"depth16",                  TEXTYPE_DEPTHBUFFER16        ,  2,  2,  2.0f, GL_DEPTH_COMPONENT16              , GL_DEPTH_COMPONENT, GL_UNSIGNED_SHORT};
 static textypeinfo_t textype_depth24                     = {"depth24",                  TEXTYPE_DEPTHBUFFER24        ,  2,  2,  2.0f, GL_DEPTH_COMPONENT16              , GL_DEPTH_COMPONENT, GL_UNSIGNED_SHORT};
 static textypeinfo_t textype_depth24stencil8             = {"depth24stencil8",          TEXTYPE_DEPTHBUFFER24STENCIL8,  2,  2,  2.0f, GL_DEPTH_COMPONENT16              , GL_DEPTH_COMPONENT, GL_UNSIGNED_SHORT};
-static textypeinfo_t textype_colorbuffer                 = {"colorbuffer",              TEXTYPE_COLORBUFFER          ,  2,  2,  2.0f, GL_RGB565                         , GL_RGBA           , GL_UNSIGNED_SHORT_5_6_5};
-static textypeinfo_t textype_colorbuffer16f              = {"colorbuffer16f",           TEXTYPE_COLORBUFFER16F       ,  2,  2,  2.0f, GL_RGBA16F                        , GL_RGBA           , GL_HALF_FLOAT};
-static textypeinfo_t textype_colorbuffer32f              = {"colorbuffer32f",           TEXTYPE_COLORBUFFER32F       ,  2,  2,  2.0f, GL_RGBA32F                        , GL_RGBA           , GL_FLOAT};
+#endif
+static textypeinfo_t textype_colorbuffer                 = {"colorbuffer",              TEXTYPE_COLORBUFFER          ,  4,  4,  4.0f, GL_RGBA                           , GL_RGBA           , GL_UNSIGNED_BYTE};
+static textypeinfo_t textype_colorbuffer16f              = {"colorbuffer16f",           TEXTYPE_COLORBUFFER16F       ,  8,  8,  8.0f, GL_RGBA16F                        , GL_RGBA           , GL_HALF_FLOAT};
+static textypeinfo_t textype_colorbuffer32f              = {"colorbuffer32f",           TEXTYPE_COLORBUFFER32F       , 16, 16, 16.0f, GL_RGBA32F                        , GL_RGBA           , GL_FLOAT};
 
 // image formats:
 static textypeinfo_t textype_alpha                       = {"alpha",                    TEXTYPE_ALPHA         ,  1,  4,  4.0f, GL_ALPHA                              , GL_ALPHA          , GL_UNSIGNED_BYTE };
@@ -106,6 +117,12 @@ static textypeinfo_t textype_rgba_alpha                  = {"rgba_alpha",       
 // The engine's BGRA data will be byte-swapped to RGBA in the upload path.
 static textypeinfo_t textype_bgra                        = {"bgra",                     TEXTYPE_BGRA          ,  4,  4,  4.0f, GL_RGBA                               , GL_RGBA           , GL_UNSIGNED_BYTE };
 static textypeinfo_t textype_bgra_alpha                  = {"bgra_alpha",               TEXTYPE_BGRA          ,  4,  4,  4.0f, GL_RGBA                               , GL_RGBA           , GL_UNSIGNED_BYTE };
+#ifdef __EMSCRIPTEN__
+static textypeinfo_t textype_dxt1                        = {"dxt1",                     TEXTYPE_DXT1          ,  4,  0,  0.5f, GL_COMPRESSED_RGB_S3TC_DXT1_EXT       , 0                 , 0                };
+static textypeinfo_t textype_dxt1a                       = {"dxt1a",                    TEXTYPE_DXT1A         ,  4,  0,  0.5f, GL_COMPRESSED_RGBA_S3TC_DXT1_EXT      , 0                 , 0                };
+static textypeinfo_t textype_dxt3                        = {"dxt3",                     TEXTYPE_DXT3          ,  4,  0,  1.0f, GL_COMPRESSED_RGBA_S3TC_DXT3_EXT      , 0                 , 0                };
+static textypeinfo_t textype_dxt5                        = {"dxt5",                     TEXTYPE_DXT5          ,  4,  0,  1.0f, GL_COMPRESSED_RGBA_S3TC_DXT5_EXT      , 0                 , 0                };
+#endif
 #ifdef __ANDROID__
 static textypeinfo_t textype_etc1                        = {"etc1",                     TEXTYPE_ETC1          ,  1,  3,  0.5f, GL_ETC1_RGB8_OES                         , 0                 , 0                };
 #endif
@@ -259,6 +276,12 @@ static textypeinfo_t *R_GetTexTypeInfo(textype_t textype, int flags)
 	switch(textype)
 	{
 #ifdef USE_GLES2
+#ifdef __EMSCRIPTEN__
+	case TEXTYPE_DXT1: return &textype_dxt1;
+	case TEXTYPE_DXT1A: return &textype_dxt1a;
+	case TEXTYPE_DXT3: return &textype_dxt3;
+	case TEXTYPE_DXT5: return &textype_dxt5;
+#endif
 	case TEXTYPE_PALETTE: return (flags & TEXF_ALPHA) ? &textype_palette_alpha : &textype_palette;
 	case TEXTYPE_RGBA: return ((flags & TEXF_ALPHA) ? &textype_rgba_alpha : &textype_rgba);
 	case TEXTYPE_BGRA: return ((flags & TEXF_ALPHA) ? &textype_bgra_alpha : &textype_bgra);
@@ -1145,7 +1168,7 @@ static void R_UploadFullTexture(gltexture_t *glt, const unsigned char *data)
 				}
 				break;
 			case GLTEXTURETYPE_3D:
-#ifndef USE_GLES2
+#if !defined(USE_GLES2) || defined(__EMSCRIPTEN__)
 				qglTexImage3D(GL_TEXTURE_3D, mip++, glt->glinternalformat, width, height, depth, 0, glt->glformat, glt->gltype, prevbuffer);CHECKGLERROR
 				if (glt->flags & TEXF_MIPMAP)
 				{
@@ -1162,9 +1185,14 @@ static void R_UploadFullTexture(gltexture_t *glt, const unsigned char *data)
 			case GLTEXTURETYPE_CUBEMAP:
 				// convert and upload each side in turn,
 				// from a continuous block of input texels
+				{
+				int basewidth = width, baseheight = height, basedepth = depth;
 				texturebuffer = (unsigned char *)prevbuffer;
 				for (i = 0;i < 6;i++)
 				{
+					width = basewidth;
+					height = baseheight;
+					depth = basedepth;
 					prevbuffer = texturebuffer;
 					texturebuffer += glt->inputwidth * glt->inputheight * glt->inputdepth * glt->textype->inputbytesperpixel;
 					if (glt->inputwidth != width || glt->inputheight != height || glt->inputdepth != depth)
@@ -1192,6 +1220,7 @@ static void R_UploadFullTexture(gltexture_t *glt, const unsigned char *data)
 							qglTexImage2D(cubemapside[i], mip++, glt->glinternalformat, width, height, 0, glt->glformat, glt->gltype, prevbuffer);CHECKGLERROR
 						}
 					}
+				}
 				}
 				break;
 			}
@@ -1991,6 +2020,11 @@ rtexture_t *R_LoadTextureDDSFile(rtexturepool_t *rtexturepool, const char *filen
 		{
 			if(r_texture_dds_swdecode.integer > 1)
 				force_swdecode = true;
+#ifdef __EMSCRIPTEN__
+			// WebGL2 requires level-0 S3TC dimensions > 2 to be multiples of 4.
+			if ((dds_width > 2 && (dds_width & 3)) || (dds_height > 2 && (dds_height & 3)))
+				force_swdecode = true;
+#endif
 		}
 		else
 		{
@@ -2007,16 +2041,6 @@ rtexture_t *R_LoadTextureDDSFile(rtexturepool_t *rtexturepool, const char *filen
 	// return whether this texture is transparent
 	if (hasalphaflag)
 		*hasalphaflag = (flags & TEXF_ALPHA) != 0;
-
-	// if we SW decode, choose 2 sizes bigger
-	if(force_swdecode)
-	{
-		// this is quarter res, so do not scale down more than we have to
-		miplevel -= 2;
-
-		if(miplevel < 0)
-			Con_DPrintf("WARNING: fake software decoding of compressed texture %s degraded quality\n", filename);
-	}
 
 	// this is where we apply gl_picmip
 	mippixels_start = ddspixels;
@@ -2040,47 +2064,180 @@ rtexture_t *R_LoadTextureDDSFile(rtexturepool_t *rtexturepool, const char *filen
 
 	// from here on, we do not need the ddspixels and ddssize any more (apart from the statistics entry in glt)
 
-	// fake decode S3TC if needed
+	// Full-resolution software S3TC decoder fallback (used when hardware S3TC is unavailable)
 	if(force_swdecode)
 	{
-		int mipsize_new = mipsize_total / bytesperblock * 4;
-		unsigned char *mipnewpixels = (unsigned char *) Mem_Alloc(tempmempool, mipsize_new);
-		unsigned char *p = mipnewpixels;
-		for (i = bytesperblock == 16 ? 8 : 0;i < (int)mipsize_total;i += bytesperblock, p += 4)
+		int w = mipwidth, h = mipheight, m;
+		int out_total = 0;
+		unsigned char *mipnewpixels;
+		unsigned char *src = mippixels_start;
+		unsigned char *dst;
+		textype_t srctype = textype;
+		int src_bpb = bytesperblock;
+
+		for (m = 0; m <= dds_miplevels; m++)
 		{
-			// UBSan: unsigned literals because promotion to int causes signed overflow when mippixels_start >= 128
-			c = mippixels_start[i] + 256u*mippixels_start[i+1] + 65536u*mippixels_start[i+2] + 16777216u*mippixels_start[i+3];
-			p[2] = (((c >> 11) & 0x1F) + ((c >> 27) & 0x1F)) * (0.5f / 31.0f * 255.0f);
-			p[1] = (((c >>  5) & 0x3F) + ((c >> 21) & 0x3F)) * (0.5f / 63.0f * 255.0f);
-			p[0] = (((c      ) & 0x1F) + ((c >> 16) & 0x1F)) * (0.5f / 31.0f * 255.0f);
-			if(textype == TEXTYPE_DXT5)
-				p[3] = (0.5 * mippixels_start[i-8] + 0.5 * mippixels_start[i-7]);
-			else if(textype == TEXTYPE_DXT3)
-				p[3] = (
-					  (mippixels_start[i-8] & 0x0F)
-					+ (mippixels_start[i-8] >> 4)
-					+ (mippixels_start[i-7] & 0x0F)
-					+ (mippixels_start[i-7] >> 4)
-					+ (mippixels_start[i-6] & 0x0F)
-					+ (mippixels_start[i-6] >> 4)
-					+ (mippixels_start[i-5] & 0x0F)
-					+ (mippixels_start[i-5] >> 4)
-				       ) * (0.125f / 15.0f * 255.0f);
-			else
-				p[3] = 255;
+			int src_msz = ((w + 3) / 4) * ((h + 3) / 4) * src_bpb;
+			if ((src - mippixels_start) + src_msz > mipsize_total)
+				break;
+			out_total += w * h * 4;
+			src += src_msz;
+			if (w <= 1 && h <= 1)
+				break;
+			if (w > 1) w >>= 1;
+			if (h > 1) h >>= 1;
 		}
 
+		mipnewpixels = (unsigned char *) Mem_Alloc(tempmempool, max(4, out_total));
+		src = mippixels_start;
+		dst = mipnewpixels;
+		w = mipwidth;
+		h = mipheight;
+
+		for (m = 0; m <= dds_miplevels; m++)
+		{
+			int bw = (w + 3) / 4;
+			int bh = (h + 3) / 4;
+			int src_msz = bw * bh * src_bpb;
+			int bx, by;
+			if ((src - mippixels_start) + src_msz > mipsize_total)
+				break;
+			for (by = 0; by < bh; by++)
+			{
+				for (bx = 0; bx < bw; bx++)
+				{
+					const unsigned char *blk = src + (by * bw + bx) * src_bpb;
+					const unsigned char *cblk = (src_bpb == 16) ? (blk + 8) : blk;
+					unsigned int c0 = cblk[0] | ((unsigned int)cblk[1] << 8);
+					unsigned int c1 = cblk[2] | ((unsigned int)cblk[3] << 8);
+					unsigned int lut = cblk[4] | ((unsigned int)cblk[5] << 8) | ((unsigned int)cblk[6] << 16) | ((unsigned int)cblk[7] << 24);
+					unsigned char pal[4][4];
+					unsigned char a_pal[8];
+					unsigned long long a_bits = 0;
+					int px, py;
+
+					pal[0][0] = (unsigned char)(((c0 >> 11) & 31) * 255 / 31);
+					pal[0][1] = (unsigned char)(((c0 >>  5) & 63) * 255 / 63);
+					pal[0][2] = (unsigned char)(((c0      ) & 31) * 255 / 31);
+					pal[0][3] = 255;
+					pal[1][0] = (unsigned char)(((c1 >> 11) & 31) * 255 / 31);
+					pal[1][1] = (unsigned char)(((c1 >>  5) & 63) * 255 / 63);
+					pal[1][2] = (unsigned char)(((c1      ) & 31) * 255 / 31);
+					pal[1][3] = 255;
+					if (c0 > c1 || src_bpb == 16)
+					{
+						pal[2][0] = (unsigned char)((2 * pal[0][0] + pal[1][0] + 1) / 3);
+						pal[2][1] = (unsigned char)((2 * pal[0][1] + pal[1][1] + 1) / 3);
+						pal[2][2] = (unsigned char)((2 * pal[0][2] + pal[1][2] + 1) / 3);
+						pal[2][3] = 255;
+						pal[3][0] = (unsigned char)((pal[0][0] + 2 * pal[1][0] + 1) / 3);
+						pal[3][1] = (unsigned char)((pal[0][1] + 2 * pal[1][1] + 1) / 3);
+						pal[3][2] = (unsigned char)((pal[0][2] + 2 * pal[1][2] + 1) / 3);
+						pal[3][3] = 255;
+					}
+					else
+					{
+						pal[2][0] = (unsigned char)((pal[0][0] + pal[1][0]) >> 1);
+						pal[2][1] = (unsigned char)((pal[0][1] + pal[1][1]) >> 1);
+						pal[2][2] = (unsigned char)((pal[0][2] + pal[1][2]) >> 1);
+						pal[2][3] = 255;
+						pal[3][0] = 0;
+						pal[3][1] = 0;
+						pal[3][2] = 0;
+						pal[3][3] = (srctype == TEXTYPE_DXT1A) ? 0 : 255;
+					}
+					if (srctype == TEXTYPE_DXT5)
+					{
+						a_pal[0] = blk[0];
+						a_pal[1] = blk[1];
+						if (a_pal[0] > a_pal[1])
+						{
+							a_pal[2] = (unsigned char)((6 * a_pal[0] + 1 * a_pal[1] + 3) / 7);
+							a_pal[3] = (unsigned char)((5 * a_pal[0] + 2 * a_pal[1] + 3) / 7);
+							a_pal[4] = (unsigned char)((4 * a_pal[0] + 3 * a_pal[1] + 3) / 7);
+							a_pal[5] = (unsigned char)((3 * a_pal[0] + 4 * a_pal[1] + 3) / 7);
+							a_pal[6] = (unsigned char)((2 * a_pal[0] + 5 * a_pal[1] + 3) / 7);
+							a_pal[7] = (unsigned char)((1 * a_pal[0] + 6 * a_pal[1] + 3) / 7);
+						}
+						else
+						{
+							a_pal[2] = (unsigned char)((4 * a_pal[0] + 1 * a_pal[1] + 2) / 5);
+							a_pal[3] = (unsigned char)((3 * a_pal[0] + 2 * a_pal[1] + 2) / 5);
+							a_pal[4] = (unsigned char)((2 * a_pal[0] + 3 * a_pal[1] + 2) / 5);
+							a_pal[5] = (unsigned char)((1 * a_pal[0] + 4 * a_pal[1] + 2) / 5);
+							a_pal[6] = 0;
+							a_pal[7] = 255;
+						}
+						a_bits = (unsigned long long)blk[2]
+						       | ((unsigned long long)blk[3] << 8)
+						       | ((unsigned long long)blk[4] << 16)
+						       | ((unsigned long long)blk[5] << 24)
+						       | ((unsigned long long)blk[6] << 32)
+						       | ((unsigned long long)blk[7] << 40);
+					}
+					for (py = 0; py < 4; py++)
+					{
+						int dy = by * 4 + py;
+						if (dy >= h) break;
+						for (px = 0; px < 4; px++)
+						{
+							int dx = bx * 4 + px;
+							int pi = py * 4 + px;
+							unsigned int ci = (lut >> (pi * 2)) & 3;
+							unsigned char a = pal[ci][3];
+							unsigned char *outp;
+							if (dx >= w) continue;
+							if (srctype == TEXTYPE_DXT5)
+								a = a_pal[(a_bits >> (pi * 3)) & 7];
+							else if (srctype == TEXTYPE_DXT3)
+							{
+								unsigned char ab = blk[pi >> 1];
+								unsigned char a4 = (pi & 1) ? (ab >> 4) : (ab & 0x0F);
+								a = (unsigned char)(a4 * 17);
+							}
+							outp = dst + (dy * w + dx) * 4;
+#ifdef USE_GLES2
+							outp[0] = pal[ci][0];
+							outp[1] = pal[ci][1];
+							outp[2] = pal[ci][2];
+							outp[3] = a;
+#else
+							outp[0] = pal[ci][2];
+							outp[1] = pal[ci][1];
+							outp[2] = pal[ci][0];
+							outp[3] = a;
+#endif
+						}
+					}
+				}
+			}
+			src += src_msz;
+			dst += w * h * 4;
+			if (w <= 1 && h <= 1)
+				break;
+			if (w > 1) w >>= 1;
+			if (h > 1) h >>= 1;
+		}
+
+#ifdef USE_GLES2
+		textype = TEXTYPE_RGBA;
+#else
 		textype = TEXTYPE_BGRA;
+#endif
 		bytesperblock = 0;
 		bytesperpixel = 4;
-
-		// as each block becomes a pixel, we must use pixel count for this
-		mipwidth = (mipwidth + 3) / 4;
-		mipheight = (mipheight + 3) / 4;
 		mipsize = bytesperpixel * mipwidth * mipheight;
 		mippixels_start = mipnewpixels;
-		mipsize_total = mipsize_new;
+		mipsize_total = out_total;
 	}
+#ifdef USE_GLES2
+	else if (textype == TEXTYPE_BGRA && bytesperblock == 0)
+	{
+		// Uncompressed BGRA DDS: WebGL/GLES2 uploads as GL_RGBA, so swap R and B channels.
+		R_SwapBGRAtoRGBA(mippixels_start, mipsize_total / 4);
+		textype = TEXTYPE_RGBA;
+	}
+#endif
 
 	// start mip counting
 	mippixels = mippixels_start;
@@ -2123,11 +2280,13 @@ rtexture_t *R_LoadTextureDDSFile(rtexturepool_t *rtexturepool, const char *filen
 		}
 		else
 		{
+			int ro = (textype == TEXTYPE_RGBA) ? 0 : 2;
+			int bo = (textype == TEXTYPE_RGBA) ? 2 : 0;
 			for (i = 0;i < mipsize;i += 4)
 			{
-				avgcolor[0] += mippixels[i+2];
+				avgcolor[0] += mippixels[i+ro];
 				avgcolor[1] += mippixels[i+1];
-				avgcolor[2] += mippixels[i];
+				avgcolor[2] += mippixels[i+bo];
 				avgcolor[3] += mippixels[i+3];
 			}
 			f = (1.0f / 255.0f) * bytesperpixel / mipsize;
@@ -2225,7 +2384,7 @@ rtexture_t *R_LoadTextureDDSFile(rtexturepool_t *rtexturepool, const char *filen
 				}
 				break;
 			case TEXTYPE_RGBA:
-				Image_MakeLinearColorsFromsRGB(mippixels, mippixels, mipsize_total / bytesperblock);
+				Image_MakeLinearColorsFromsRGB(mippixels, mippixels, mipsize_total / 4);
 				break;
 			default:
 				break;

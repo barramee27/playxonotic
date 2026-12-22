@@ -121,11 +121,13 @@
 			if (!alive) { reset(); return; }
 			if (!player.jumping) { player.vy = -7; player.jumping = true; }
 		}
-		cv.addEventListener('click', jump);
-		cv.addEventListener('touchstart', function(e) { e.preventDefault(); jump(); });
-		document.addEventListener('keydown', function(e) {
+		function onMinigameKeyDown(e) {
+			if (!gameActive) return;
 			if (e.code === 'Space' || e.code === 'ArrowUp') { e.preventDefault(); jump(); }
-		});
+		}
+		cv.addEventListener('click', jump);
+		cv.addEventListener('touchstart', function(e) { if (!gameActive) return; e.preventDefault(); jump(); });
+		document.addEventListener('keydown', onMinigameKeyDown);
 
 		function reset() {
 			if (score > bestScore) bestScore = score;
@@ -255,7 +257,10 @@
 		loop();
 
 		// Stop mini-game when main game starts
-		window._stopMinigame = function() { gameActive = false; };
+		window._stopMinigame = function() {
+			gameActive = false;
+			document.removeEventListener('keydown', onMinigameKeyDown);
+		};
 	})();
 	</script>
 
@@ -271,78 +276,151 @@
 		function updateStatus(text) { if (statusEl) statusEl.textContent = text; }
 
 		function ensureDLRows() {
-			if (!window._pk3Progress) return;
-			var keys = Object.keys(window._pk3Progress);
-			for (var i = 0; i < keys.length; i++) {
-				var k = keys[i];
+			var entries = collectProgressEntries();
+			for (var i = 0; i < entries.length; i++) {
+				var entry = entries[i];
+				var k = entry.key;
 				if (dlRows[k]) continue;
-				var info = window._pk3Progress[k];
 				var row = document.createElement('div');
 				row.className = 'dl-row';
 				row.innerHTML =
-					'<div class="dl-header"><span class="dl-label">' + info.label + '</span><span class="dl-size" id="dlsz-' + i + '">0 MB</span></div>' +
-					'<div class="dl-bar-outer"><div class="dl-bar-inner" id="dlbar-' + i + '"></div></div>';
+					'<div class="dl-header"><span class="dl-label">' + entry.label + '</span><span class="dl-size" id="dlsz-' + k + '">0 MB</span></div>' +
+					'<div class="dl-bar-outer"><div class="dl-bar-inner" id="dlbar-' + k + '"></div></div>';
 				dlContainer.appendChild(row);
-				dlRows[k] = { bar: document.getElementById('dlbar-' + i), sz: document.getElementById('dlsz-' + i) };
+				dlRows[k] = { bar: document.getElementById('dlbar-' + k), sz: document.getElementById('dlsz-' + k) };
 			}
 		}
 
+		function collectProgressEntries() {
+			var entries = [];
+			var dataLoaded = 0, dataTotal = 0, dataDone = false;
+			try {
+				if (typeof Module !== 'undefined' && Module.dataFileDownloads) {
+					for (var url in Module.dataFileDownloads) {
+						var d = Module.dataFileDownloads[url];
+						dataLoaded = d.loaded || 0;
+						dataTotal = d.total || 0;
+						dataDone = dataTotal > 0 && dataLoaded >= dataTotal;
+						break;
+					}
+				}
+			} catch (e) {}
+			if (window._dataPackageProgress && window._dataPackageProgress.total) {
+				dataLoaded = window._dataPackageProgress.loaded || dataLoaded;
+				dataTotal = window._dataPackageProgress.total || dataTotal;
+				dataDone = window._dataPackageProgress.done || dataDone;
+			}
+			if (dataTotal > 0) {
+				entries.push({
+					key: '__data_package__',
+					label: 'Game data package',
+					loaded: dataLoaded,
+					total: dataTotal,
+					done: dataDone
+				});
+			}
+			if (window._pk3Progress) {
+				var keys = Object.keys(window._pk3Progress);
+				for (var i = 0; i < keys.length; i++) {
+					var k = keys[i], p = window._pk3Progress[k];
+					entries.push({
+						key: k,
+						label: p.label,
+						loaded: p.loaded || 0,
+						total: p.total || 0,
+						done: !!p.done
+					});
+				}
+			}
+			return entries;
+		}
+
 		function updateDLProgress() {
-			if (!window._pk3Progress) return;
+			var entries = collectProgressEntries();
 			ensureDLRows();
-			var totalLoaded = 0, totalSize = 0, allDone = true;
-			var keys = Object.keys(window._pk3Progress);
-			for (var i = 0; i < keys.length; i++) {
-				var k = keys[i], p = window._pk3Progress[k], r = dlRows[k];
+			var totalLoaded = 0, totalSize = 0, allDone = entries.length > 0;
+			for (var i = 0; i < entries.length; i++) {
+				var entry = entries[i], r = dlRows[entry.key];
 				if (!r) continue;
-				var pct = p.total > 0 ? (p.loaded / p.total * 100) : 0;
+				var pct = entry.total > 0 ? (entry.loaded / entry.total * 100) : (entry.done ? 100 : 0);
 				r.bar.style.width = pct.toFixed(1) + '%';
-				if (p.done) r.bar.classList.add('done');
-				r.sz.textContent = (p.loaded / 1048576).toFixed(0) + ' / ' + (p.total / 1048576).toFixed(0) + ' MB';
-				totalLoaded += p.loaded; totalSize += p.total;
-				if (!p.done) allDone = false;
+				if (entry.done) r.bar.classList.add('done');
+				r.sz.textContent = (entry.loaded / 1048576).toFixed(0) + ' / ' + (entry.total / 1048576).toFixed(0) + ' MB';
+				totalLoaded += entry.loaded;
+				totalSize += entry.total;
+				if (!entry.done) allDone = false;
 			}
 			if (totalSize > 0) {
 				var tp = (totalLoaded / totalSize * 100).toFixed(1);
 				totalBar.style.width = tp + '%';
-				totalText.textContent = (totalLoaded/1048576).toFixed(0) + ' MB / ' + (totalSize/1048576).toFixed(0) + ' MB (' + tp + '%)';
+				totalText.textContent = (totalLoaded / 1048576).toFixed(0) + ' MB / ' + (totalSize / 1048576).toFixed(0) + ' MB (' + tp + '%)';
 			}
-			if (keys.length > 0 && !allDone) updateStatus('Downloading game assets...');
-			else if (allDone && keys.length > 0 && !gameStarting) updateStatus('Starting game engine...');
+			if (entries.length > 0 && !allDone) updateStatus('Downloading game data...');
+			else if (allDone && entries.length > 0 && !gameStarting) updateStatus('Starting game engine...');
 		}
 
 		var progressInterval = setInterval(updateDLProgress, 200);
 
+		function unlockWebAudio() {
+			try {
+				if (typeof SDL2 !== 'undefined' && SDL2.audioContext && SDL2.audioContext.state === 'suspended') {
+					SDL2.audioContext.resume();
+				}
+			} catch (e) {}
+		}
+		document.addEventListener('pointerdown', unlockWebAudio, { passive: true });
+		document.addEventListener('keydown', unlockWebAudio, { passive: true });
+
+		function revealGameCanvas() {
+			if (gameStarting) return;
+			gameStarting = true;
+			updateStatus('Starting game engine...');
+			clearInterval(progressInterval);
+			if (window._stopMinigame) window._stopMinigame();
+			function notifyCanvasResize() {
+				try { window.dispatchEvent(new Event('resize')); } catch (e) {}
+				try { window.dispatchEvent(new Event('orientationchange')); } catch (e) {}
+			}
+			setTimeout(function() {
+				var ls = document.getElementById('loading-screen');
+				var cv = document.getElementById('canvas');
+				if (ls) ls.classList.add('hidden');
+				if (cv) {
+					cv.classList.add('game-visible');
+					cv.focus();
+					notifyCanvasResize();
+					requestAnimationFrame(function() {
+						notifyCanvasResize();
+						setTimeout(notifyCanvasResize, 250);
+					});
+				}
+				setTimeout(function() { if (ls) ls.remove(); }, 600);
+			}, 300);
+		}
+
 		var Module = {
 			canvas: (function () { return document.getElementById('canvas'); })(),
 			setStatus: function(text) {
+				if (text === '') {
+					revealGameCanvas();
+					return;
+				}
 				if (!text) return;
+				var dataMatch = text.match(/Downloading data\.\.\.\s*\((\d+)\/(\d+)\)/);
+				if (dataMatch) {
+					window._dataPackageProgress = {
+						loaded: parseInt(dataMatch[1], 10),
+						total: parseInt(dataMatch[2], 10),
+						done: parseInt(dataMatch[1], 10) >= parseInt(dataMatch[2], 10)
+					};
+					updateStatus('Downloading game data...');
+					updateDLProgress();
+					return;
+				}
 				var m = text.match(/([^(]+)\((\d+(\.\d+)?)\/(\d+)\)/);
 				if (m) { updateStatus('Loading core files...'); }
-				else if (text.indexOf('Running') >= 0 || text === '') {
-					gameStarting = true;
-					updateStatus('Starting game engine...');
-					clearInterval(progressInterval);
-					if (window._stopMinigame) window._stopMinigame();
-					function notifyCanvasResize() {
-						try { window.dispatchEvent(new Event('resize')); } catch (e) {}
-						try { window.dispatchEvent(new Event('orientationchange')); } catch (e) {}
-					}
-					setTimeout(function() {
-						var ls = document.getElementById('loading-screen');
-						var cv = document.getElementById('canvas');
-						if (ls) ls.classList.add('hidden');
-						if (cv) {
-							cv.classList.add('game-visible');
-							cv.focus();
-							notifyCanvasResize();
-							requestAnimationFrame(function() {
-								notifyCanvasResize();
-								setTimeout(notifyCanvasResize, 250);
-							});
-						}
-						setTimeout(function() { if (ls) ls.remove(); }, 600);
-					}, 500);
+				else if (text.indexOf('Running') >= 0) {
+					revealGameCanvas();
 				}
 			},
 			monitorRunDependencies: function(left) {

@@ -4,7 +4,24 @@
 #include <stddef.h>
 
 #ifdef USE_GLES2
+#ifdef __EMSCRIPTEN__
+#include <GLES3/gl3.h>
+#include <GLES2/gl2ext.h>
+#ifndef GL_COMPRESSED_RGB_S3TC_DXT1_EXT
+#define GL_COMPRESSED_RGB_S3TC_DXT1_EXT                   0x83F0
+#define GL_COMPRESSED_RGBA_S3TC_DXT1_EXT                  0x83F1
+#define GL_COMPRESSED_RGBA_S3TC_DXT3_EXT                  0x83F2
+#define GL_COMPRESSED_RGBA_S3TC_DXT5_EXT                  0x83F3
+#endif
+#ifndef GL_COMPRESSED_SRGB_S3TC_DXT1_EXT
+#define GL_COMPRESSED_SRGB_S3TC_DXT1_EXT                  0x8C4C
+#define GL_COMPRESSED_SRGB_ALPHA_S3TC_DXT1_EXT            0x8C4D
+#define GL_COMPRESSED_SRGB_ALPHA_S3TC_DXT3_EXT            0x8C4E
+#define GL_COMPRESSED_SRGB_ALPHA_S3TC_DXT5_EXT            0x8C4F
+#endif
+#else
 #include <SDL_opengles2.h>
+#endif
 #else
 //#include <SDL_opengl.h>
 //#include <SDL_opengl_glext.h>
@@ -818,6 +835,7 @@ extern void (GLAPIENTRY *qglViewport)(GLint x, GLint y, GLsizei width, GLsizei h
 #define qglClear glClear
 #define qglClearColor glClearColor
 #define qglClearDepth glClearDepth
+#define qglClearDepthf glClearDepthf
 #define qglClearStencil glClearStencil
 #define qglColorMask glColorMask
 #define qglCompileShader glCompileShader

@@ -58,7 +58,7 @@ if [[ -n "${XONOTIC_PK3_SOURCE:-}" ]]; then
 		echo "  ${_SRC}/data/  ${_SRC}/  or  ${_SRC}/share/xonotic/data/" >&2
 	else
 		for _f in font-unifont-20230620.pk3 font-xolonium-20230620.pk3 xonotic-20230620-xoncompat.pk3 \
-			xonotic-20230620-data.pk3 xonotic-20230620-maps.pk3 zz_playxonotic_mod.pk3; do
+			xonotic-20230620-data.pk3 xonotic-20230620-maps.pk3; do
 			if [[ -f "${_DATA}/${_f}" ]]; then
 				cp -f "${_DATA}/${_f}" "$_EMBED/"
 			fi
