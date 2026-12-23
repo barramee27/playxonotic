@@ -43,6 +43,7 @@ xonotic-web-port/source/darkplaces/*.html
 xonotic-web-port/source/darkplaces/*.js
 xonotic-web-port/source/darkplaces/*.wasm
 xonotic-web-port/source/darkplaces/*.data
+xonotic-web-port/source/darkplaces/*.gz
 build_log*.txt
 
 # Environment and secrets — NEVER commit these

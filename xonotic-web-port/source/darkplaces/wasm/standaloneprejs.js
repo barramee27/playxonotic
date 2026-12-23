@@ -1,9 +1,15 @@
-let currentcmd = [0, 0, 0]
+let currentcmd = [0, 0, 0];
 let currentfile = "";
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
-Module['print'] = function (text) { console.log(text); }
-Module['printErr'] = function (text) { console.error(text) };
+var _urlParms = null;
+try {
+	_urlParms = new URLSearchParams(window.location.search);
+} catch (e) {}
+var _isDebug = !!(_urlParms && _urlParms.get("debug"));
+
+Module['print'] = _isDebug ? function (text) { console.log(text); } : function () {};
+Module['printErr'] = function (text) { console.error(text); };
 
 // Determine WebSocket proxy URL from current page location
 var wsProxyUrl = "";
@@ -14,11 +20,14 @@ try {
 } catch (e) {}
 
 // Set arguments SYNCHRONOUSLY before Module initialization copies them.
+// vid_vsync 1 + cl_maxfps 0 runs Emscripten natively on requestAnimationFrame
+// for smooth frame pacing at the display's native refresh rate (60/120/144/240Hz).
 var xonotic_args = [
 	"-xonotic", "-basedir", "/xonotic",
 	"+r_texture_dds_swdecode", "1",
 	"+gl_texturecompression", "1",
 	"+gl_picmip", "0",
+	"+gl_texture_anisotropy", "8",
 	"+cl_netfps", "60",
 	"+rate", "100000",
 	"+vid_sRGB", "0",
@@ -31,9 +40,9 @@ var xonotic_args = [
 	"+r_viewfbo", "0",
 	"+r_water", "1",
 	"+r_water_resolutionmultiplier", "0.5",
-	"+vid_vsync", "0",
-	"+cl_maxfps", "60",
-	"+cl_particles_quality", "0.5",
+	"+vid_vsync", "1",
+	"+cl_maxfps", "0",
+	"+cl_particles_quality", "0.75",
 	"+m_yaw", "0.05",
 	"+m_pitch", "0.05",
 	"+g_weapondamagefactor", "0.7",
@@ -50,8 +59,7 @@ var xonotic_args = [
 if (wsProxyUrl) {
 	xonotic_args.push("+em_wss", wsProxyUrl, "binary");
 }
-/* Match initial video size to the browser viewport so the GL drawable is not 0×0 or stale
-   (common cause of “menu OK, 3D black” when the canvas was hidden during SDL/WGL init). */
+/* Match initial video size to the browser viewport so the GL drawable is not 0×0 or stale. */
 function getLaunchViewportSize() {
 	var viewport = window.visualViewport;
 	var w = Math.floor((viewport && viewport.width) || window.innerWidth || document.documentElement.clientWidth || 1280);
@@ -65,14 +73,12 @@ function getLaunchViewportSize() {
 	var size = getLaunchViewportSize();
 	xonotic_args.push("+vid_width", String(size.w), "+vid_height", String(size.h));
 })();
-var _urlParms = null;
 try {
-	_urlParms = new URLSearchParams(window.location.search);
-	var argsParam = _urlParms.get("args");
+	var argsParam = _urlParms && _urlParms.get("args");
 	if (argsParam) {
 		xonotic_args = xonotic_args.concat(argsParam.trim().split(/\s+/).filter(Boolean));
 	}
-	var nameParam = _urlParms.get("name");
+	var nameParam = _urlParms && _urlParms.get("name");
 	if (nameParam) {
 		xonotic_args.push("+name", nameParam);
 	}
@@ -82,10 +88,7 @@ var _cloudToken = null;
 try { _cloudToken = _urlParms ? _urlParms.get("token") : null; } catch (e) {}
 
 /**
- * Bases for streaming pk3/d0pk files (HTTP GET). Each must end with / and map to
- * server paths like /game/data/*.pk3 — see playxonotic/deploy/nginx.conf.
- * Override with ?gameBase=https://cdn.example.com/game/ or window.XONOTIC_GAME_BASE.
- * When testing from localhost without a local /game mirror, we fall back to production.
+ * Bases for streaming pk3/d0pk files (HTTP GET) if not embedded in darkplaces-wasm.data.
  */
 function computeGameAssetBases() {
 	var bases = [];
@@ -128,18 +131,42 @@ function computeGameAssetBases() {
 window._xonoticAssetBases = computeGameAssetBases();
 
 Module['arguments'] = xonotic_args;
-if (_urlParms && _urlParms.get("debug")) {
+if (_isDebug) {
 	console.log("Xonotic launch arguments:", xonotic_args);
 	console.log("Game asset bases (pk3/d0pk):", window._xonoticAssetBases);
 }
 
 // ---------------------------------------------------------------------------
-// Cloud Save: restore from server on load, upload on exit / periodically
+// Local IDBFS & Cloud Save: restore on load, reliably persist on hide/exit
 // ---------------------------------------------------------------------------
 var SAVE_FILES = [
 	'/home/web_user/.xonotic/data/config.cfg',
 	'/home/web_user/.xonotic/data/onslaught.dat'
 ];
+var _lastUploadedSave = null;
+var _idbfsSyncInFlight = false;
+
+function uint8ToBinaryString(u8) {
+	var CHUNK = 8192;
+	var parts = [];
+	for (var i = 0; i < u8.length; i += CHUNK) {
+		parts.push(String.fromCharCode.apply(null, u8.subarray(i, Math.min(i + CHUNK, u8.length))));
+	}
+	return parts.join('');
+}
+
+function syncLocalIdbfs() {
+	if (_idbfsSyncInFlight || typeof FS === "undefined" || typeof FS.syncfs !== "function") return;
+	_idbfsSyncInFlight = true;
+	try {
+		FS.syncfs(false, function (err) {
+			_idbfsSyncInFlight = false;
+			if (err && _isDebug) console.warn("IDBFS sync warning:", err);
+		});
+	} catch (e) {
+		_idbfsSyncInFlight = false;
+	}
+}
 
 function cloudSaveGetApiBase() {
 	try { return window.location.origin; } catch (e) { return ''; }
@@ -148,88 +175,97 @@ function cloudSaveGetApiBase() {
 function cloudSaveRestore(depName) {
 	if (!_cloudToken) return;
 	Module.addRunDependency(depName);
-	var xhr = new XMLHttpRequest();
-	xhr.open('GET', cloudSaveGetApiBase() + '/api/save', true);
-	xhr.setRequestHeader('Authorization', 'Bearer ' + _cloudToken);
-	xhr.onload = function() {
-		if (xhr.status === 200) {
+	fetch(cloudSaveGetApiBase() + '/api/save', {
+		method: 'GET',
+		headers: { 'Authorization': 'Bearer ' + _cloudToken }
+	}).then(function (res) {
+		if (!res.ok) return null;
+		return res.json();
+	}).then(function (resp) {
+		if (resp && resp.configData) {
 			try {
-				var resp = JSON.parse(xhr.responseText);
-				if (resp.configData) {
-					var raw = atob(resp.configData);
-					var json = JSON.parse(raw);
-					for (var fname in json) {
-						if (json.hasOwnProperty(fname)) {
-							try {
-								var parts = fname.split('/');
-								for (var d = 1; d < parts.length; d++) {
-									var dir = parts.slice(0, d).join('/');
-									if (dir) { try { FS.mkdir(dir); } catch (ignore) {} }
-								}
-								var bytes = new Uint8Array(json[fname].length);
-								for (var b = 0; b < json[fname].length; b++) bytes[b] = json[fname].charCodeAt(b);
-								FS.writeFile(fname, bytes);
-							} catch (writeErr) { console.warn('Cloud save: skip ' + fname, writeErr); }
-						}
+				_lastUploadedSave = resp.configData;
+				var raw = atob(resp.configData);
+				var json = JSON.parse(raw);
+				for (var fname in json) {
+					if (Object.prototype.hasOwnProperty.call(json, fname)) {
+						try {
+							var parts = fname.split('/');
+							for (var d = 1; d < parts.length; d++) {
+								var dir = parts.slice(0, d).join('/');
+								if (dir) { try { FS.mkdir(dir); } catch (ignore) {} }
+							}
+							var s = json[fname];
+							var bytes = new Uint8Array(s.length);
+							for (var b = 0; b < s.length; b++) bytes[b] = s.charCodeAt(b);
+							FS.writeFile(fname, bytes);
+						} catch (writeErr) { console.warn('Cloud save: skip ' + fname, writeErr); }
 					}
-					console.log('Cloud save restored.');
 				}
+				if (_isDebug) console.log('Cloud save restored.');
 			} catch (parseErr) { console.warn('Cloud save parse error:', parseErr); }
-		} else {
-			console.log('No cloud save found (HTTP ' + xhr.status + ')');
 		}
+	}).catch(function () {
+		if (_isDebug) console.warn('Cloud save fetch failed (network).');
+	}).finally(function () {
 		Module.removeRunDependency(depName);
-	};
-	xhr.onerror = function() {
-		console.warn('Cloud save fetch failed (network).');
-		Module.removeRunDependency(depName);
-	};
-	xhr.send();
+	});
 }
 
-function cloudSaveUpload() {
-	if (!_cloudToken) return;
+function cloudSaveUpload(isUnloading) {
+	syncLocalIdbfs();
+	if (!_cloudToken || typeof FS === "undefined") return;
 	var payload = {};
 	var hasData = false;
 	for (var i = 0; i < SAVE_FILES.length; i++) {
 		try {
 			var data = FS.readFile(SAVE_FILES[i]);
-			var str = '';
-			for (var b = 0; b < data.length; b++) str += String.fromCharCode(data[b]);
-			payload[SAVE_FILES[i]] = str;
+			payload[SAVE_FILES[i]] = uint8ToBinaryString(data);
 			hasData = true;
 		} catch (e) { /* file not found, skip */ }
 	}
 	if (!hasData) return;
 
 	var encoded = btoa(JSON.stringify(payload));
-	var xhr = new XMLHttpRequest();
-	xhr.open('POST', cloudSaveGetApiBase() + '/api/save', true);
-	xhr.setRequestHeader('Authorization', 'Bearer ' + _cloudToken);
-	xhr.setRequestHeader('Content-Type', 'application/json');
-	xhr.send(JSON.stringify({ configData: encoded }));
-	console.log('Cloud save uploaded.');
+	if (encoded === _lastUploadedSave) return;
+	_lastUploadedSave = encoded;
+
+	var body = JSON.stringify({ configData: encoded });
+	try {
+		fetch(cloudSaveGetApiBase() + '/api/save', {
+			method: 'POST',
+			headers: {
+				'Authorization': 'Bearer ' + _cloudToken,
+				'Content-Type': 'application/json'
+			},
+			body: body,
+			keepalive: !!isUnloading
+		}).catch(function () {
+			_lastUploadedSave = null;
+		});
+	} catch (e) {
+		_lastUploadedSave = null;
+	}
 }
 
-// Auto-save every 5 minutes once the engine is running
+// Auto-save every 3 minutes once the engine is running
 var _cloudSaveInterval = null;
 function startCloudAutoSave() {
-	if (!_cloudToken || _cloudSaveInterval) return;
-	_cloudSaveInterval = setInterval(cloudSaveUpload, 5 * 60 * 1000);
+	if (_cloudSaveInterval) return;
+	_cloudSaveInterval = setInterval(function () { cloudSaveUpload(false); }, 3 * 60 * 1000);
 }
 
-// Save on tab close / visibility change
+// Save reliably on tab close / pagehide / visibility change
 try {
-	window.addEventListener('beforeunload', function() { cloudSaveUpload(); });
-	document.addEventListener('visibilitychange', function() {
-		if (document.visibilityState === 'hidden') cloudSaveUpload();
+	window.addEventListener('pagehide', function () { cloudSaveUpload(true); });
+	window.addEventListener('beforeunload', function () { cloudSaveUpload(true); });
+	document.addEventListener('visibilitychange', function () {
+		if (document.visibilityState === 'hidden') cloudSaveUpload(true);
 	});
 } catch (e) {}
 
 // ---------------------------------------------------------------------------
-// Streaming pk3 loader: fetch large game files after the tiny preload,
-// but before the engine starts scanning directories.
-// URLs are: <gameBase> + relpath  e.g. https://playxonotic.com/game/data/foo.pk3
+// Fallback streaming pk3 loader (only runs for files NOT embedded in .data)
 // ---------------------------------------------------------------------------
 var pk3Files = [
 	{ relpath: 'data/font-unifont-20230620.pk3',  path: '/xonotic/data/font-unifont-20230620.pk3',  label: 'Unicode Font', sizeMB: 3 },
@@ -240,10 +276,7 @@ var pk3Files = [
 	{ relpath: 'data/xonotic-20230620-maps.pk3',  path: '/xonotic/data/xonotic-20230620-maps.pk3',  label: 'Maps',       sizeMB: 626 }
 ];
 
-// Bump when loader logic changes so stale Cache API entries are not reused.
 var XONOTIC_PK3_CACHE_NAME = "xonotic-pk3-cache-v2";
-
-// Shared progress state (read by the shell HTML loading screen)
 window._pk3Progress = {};
 
 function joinGameAssetUrl(base, relpath) {
@@ -278,14 +311,11 @@ function fetchPK3(file, depName) {
 	var key = file.relpath;
 
 	if (fileExistsInFS(file.path)) {
-		try {
-			console.log("Using embedded package data:", file.label, file.path);
-		} catch (e) {}
+		if (_isDebug) console.log("Using embedded package data:", file.label, file.path);
 		return;
 	}
 
 	window._pk3Progress[key] = { loaded: 0, total: file.sizeMB * 1048576, label: file.label, done: false };
-
 	Module.addRunDependency(depName);
 
 	function finishFromBuffer(buffer, cacheApi, cacheUrl) {
@@ -295,12 +325,9 @@ function fetchPK3(file, depName) {
 		} catch (err) {
 			console.error("Failed to write " + file.path + ":", err);
 			showPk3Fatal("Could not write game data to virtual filesystem.");
-			try {
-				Module.removeRunDependency(depName);
-			} catch (e) {}
+			try { Module.removeRunDependency(depName); } catch (e) {}
 			return;
 		}
-		console.log("Loaded " + file.label + " (" + (data.length / 1048576).toFixed(0) + " MB)");
 		window._pk3Progress[key].loaded = window._pk3Progress[key].total;
 		window._pk3Progress[key].done = true;
 		if (cacheApi && cacheUrl && buffer) {
@@ -326,7 +353,6 @@ function fetchPK3(file, depName) {
 				var url = joinGameAssetUrl(bases[baseIdx], file.relpath);
 				cache.match(url).then(function(response) {
 					if (response) {
-						console.log("Loaded " + file.label + " from cache (" + url + ").");
 						response.arrayBuffer().then(function(buffer) {
 							finishFromBuffer(buffer, cache, url);
 						});
@@ -336,8 +362,7 @@ function fetchPK3(file, depName) {
 				});
 			}
 			tryCache(0);
-		}).catch(function(err) {
-			console.warn("Cache API unavailable, downloading directly:", err);
+		}).catch(function() {
 			startDownload(null);
 		});
 	} else {
@@ -353,19 +378,8 @@ function downloadPK3(file, depName, cache, baseIndex) {
 	var key = file.relpath;
 
 	if (idx >= bases.length) {
-		var msg =
-			"Could not download required game file: " +
-			file.label +
-			"\n\nServe pk3/d0pk files under /game/data/ on your site (see PlayXonotic nginx), " +
-			"or open with ?gameBase=https://your-host/game/\n\n" +
-			"For a fully offline build, copy pk3 into wasm/pk3-embed/ and rebuild (see README.txt there).\n\n" +
-			"Tried bases: " +
-			bases.join(", ");
-		showPk3Fatal("Missing game data: " + file.label + " — see browser console.");
-		alert(msg);
-		try {
-			Module.removeRunDependency(depName);
-		} catch (e) {}
+		showPk3Fatal("Missing game data: " + file.label + " — click Retry to try again.");
+		try { Module.removeRunDependency(depName); } catch (e) {}
 		return;
 	}
 
@@ -392,12 +406,9 @@ function downloadPK3(file, depName, cache, baseIndex) {
 			} catch (err) {
 				console.error("Failed to write " + file.path + ":", err);
 				showPk3Fatal("Could not write game data.");
-				try {
-					Module.removeRunDependency(depName);
-				} catch (e) {}
+				try { Module.removeRunDependency(depName); } catch (e) {}
 				return;
 			}
-			console.log("Downloaded " + file.label + " from " + url);
 			window._pk3Progress[key].loaded = window._pk3Progress[key].total;
 			window._pk3Progress[key].done = true;
 
@@ -410,16 +421,13 @@ function downloadPK3(file, depName, cache, baseIndex) {
 
 			data = null;
 			buffer = null;
-
 			Module.removeRunDependency(depName);
 		} else {
-			console.warn("Fetch failed " + url + " HTTP " + xhr.status + ", trying next base...");
 			downloadPK3(file, depName, cache, idx + 1);
 		}
 	};
 
 	xhr.onerror = function() {
-		console.warn("Network error fetching " + url + ", trying next base...");
 		downloadPK3(file, depName, cache, idx + 1);
 	};
 
@@ -456,30 +464,27 @@ Module["preRun"].unshift(function () {
 			}
 		};
 		Module.removeRunDependency.__xonoticPk3Hook = true;
-	} catch (e) {
-		console.warn("xonotic: could not hook datafile completion", e);
-	}
+	} catch (e) {}
 });
 
 // ---------------------------------------------------------------------------
-// preRun: set up filesystem, then (streaming-only) start pk3 downloads
+// preRun: set up persistent filesystem and cloud save
 // ---------------------------------------------------------------------------
 if (!Module['preRun']) Module['preRun'] = [];
 Module['preRun'].push(function () {
-	function stdin() { return 10 };
+	function stdin() { return 10; }
 	FS.init(stdin, null, null);
 
 	// Persistent user data
 	FS.mount(IDBFS, {}, "/home/web_user/");
-	try { FS.mkdir("/home/web_user/.xonotic"); } catch (e) { }
-	try { FS.mkdir("/home/web_user/.xonotic/data"); } catch (e) { }
-	FS.symlink("/home/web_user", "/save");
+	try { FS.mkdir("/home/web_user/.xonotic"); } catch (e) {}
+	try { FS.mkdir("/home/web_user/.xonotic/data"); } catch (e) {}
+	try { FS.symlink("/home/web_user", "/save"); } catch (e) {}
 
 	// Sync persistent filesystem, then restore cloud save
 	Module.addRunDependency('idbfs_sync');
 	FS.syncfs(true, function (err) {
-		if (err) console.error("FS.syncfs error:", err);
-		console.log("Filesystem synced.");
+		if (err && _isDebug) console.error("FS.syncfs error:", err);
 		Module.removeRunDependency('idbfs_sync');
 
 		// After local FS is synced, restore cloud save (overwrites local if newer)

@@ -1758,7 +1758,12 @@ static qbool VID_InitModeGL(const viddef_mode_t *mode)
 	SDL_GL_SetAttribute (SDL_GL_RED_SIZE, 8);
 	SDL_GL_SetAttribute (SDL_GL_GREEN_SIZE, 8);
 	SDL_GL_SetAttribute (SDL_GL_BLUE_SIZE, 8);
+#ifdef __EMSCRIPTEN__
+	// Opaque WebGL2 swapchain avoids per-frame browser alpha compositing overhead.
+	SDL_GL_SetAttribute (SDL_GL_ALPHA_SIZE, 0);
+#else
 	SDL_GL_SetAttribute (SDL_GL_ALPHA_SIZE, 8);
+#endif
 	SDL_GL_SetAttribute (SDL_GL_DEPTH_SIZE, 24);
 	SDL_GL_SetAttribute (SDL_GL_STENCIL_SIZE, 8);
 	if (mode->stereobuffer)

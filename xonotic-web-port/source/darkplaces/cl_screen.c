@@ -2339,7 +2339,9 @@ void CL_UpdateScreen(void)
 	SCR_CaptureVideo();
 #endif
 
+#ifndef __EMSCRIPTEN__
 	qglFlush(); // ensure that the commands are submitted to the GPU before we do other things
+#endif
 	VID_Finish();
 }
 

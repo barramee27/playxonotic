@@ -27,9 +27,14 @@ static EM_BOOL em_on_resize(int etype, const EmscriptenUiEvent *event, void *UDa
 {
 	if(vid_resizable.integer)
 	{
-		Cvar_SetValueQuick(&vid_width, js_GetViewportWidth());
-		Cvar_SetValueQuick(&vid_height, js_GetViewportHeight());
-		Cvar_SetQuick(&vid_fullscreen, "0");
+		float w = js_GetViewportWidth();
+		float h = js_GetViewportHeight();
+		if (vid_width.value != w)
+			Cvar_SetValueQuick(&vid_width, w);
+		if (vid_height.value != h)
+			Cvar_SetValueQuick(&vid_height, h);
+		if (vid_fullscreen.integer)
+			Cvar_SetQuick(&vid_fullscreen, "0");
 	}
 	return EM_FALSE;
 }

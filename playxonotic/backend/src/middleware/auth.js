@@ -8,9 +8,13 @@ const auth = async (req, res, next) => {
       return res.status(401).json({ error: 'No token provided' });
     }
 
-    const token = header.split(' ')[1];
+    const token = header.slice(7).trim();
+    if (!token) {
+      return res.status(401).json({ error: 'No token provided' });
+    }
+
     const decoded = jwt.verify(token, process.env.JWT_SECRET);
-    const user = await User.findById(decoded.userId);
+    const user = await User.findById(decoded.userId).select('-passwordHash');
 
     if (!user) {
       return res.status(401).json({ error: 'User not found' });

@@ -49,8 +49,8 @@
 #include <emscripten/websocket.h>
 
 // Ring buffer for incoming WebSocket packets
-#define WS_RECV_QUEUE_SIZE 64
-#define WS_RECV_PACKET_MAX 4096
+#define WS_RECV_QUEUE_SIZE 256
+#define WS_RECV_PACKET_MAX 16384
 
 typedef struct {
 	unsigned char data[WS_RECV_PACKET_MAX];
@@ -1361,7 +1361,10 @@ int LHNET_Write(lhnetsocket_t *lhnetsocket, const void *content, int contentleng
 #ifdef __EMSCRIPTEN__
 	else if (lhnetsocket->address.addresstype == LHNETADDRESSTYPE_WEBSOCKET)
 	{
+		unsigned short readyState = 0;
 		EMSCRIPTEN_RESULT res;
+		if (emscripten_websocket_get_ready_state(lhnetsocket->wssocket, &readyState) != EMSCRIPTEN_RESULT_SUCCESS || readyState != 1)
+			return 0; // still connecting or closed, treat like EWOULDBLOCK
 		res = emscripten_websocket_send_binary(lhnetsocket->wssocket, (void *)content, contentlength);
 		if (res == EMSCRIPTEN_RESULT_SUCCESS)
 			value = contentlength;

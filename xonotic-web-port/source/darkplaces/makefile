@@ -125,6 +125,8 @@ ifeq ($(DP_MAKE_TARGET), wasm)
 	              -s USE_OGG=1 \
 	              -s USE_VORBIS=1 \
 	              -s USE_FREETYPE=1 \
+	              -msimd128 \
+	              -flto \
 	              -DNOSUPPORTIPV6 \
 	              -DUSE_GLES2
 

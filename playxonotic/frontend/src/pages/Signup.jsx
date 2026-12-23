@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, Navigate, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 
 export default function Signup() {
@@ -9,8 +9,10 @@ export default function Signup() {
   const [confirmPassword, setConfirmPassword] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
-  const { signup } = useAuth();
+  const { user, signup } = useAuth();
   const navigate = useNavigate();
+
+  if (user) return <Navigate to="/play" replace />;
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -25,7 +27,7 @@ export default function Signup() {
 
     try {
       await signup(username, email, password);
-      navigate('/');
+      navigate('/play');
     } catch (err) {
       setError(err.message);
     } finally {
@@ -34,7 +36,7 @@ export default function Signup() {
   };
 
   return (
-    <div className="min-h-screen flex items-center justify-center px-4 pt-16">
+    <div className="flex-1 flex items-center justify-center px-4 pt-24 pb-12">
       <div className="w-full max-w-md">
         <div className="bg-xon-card border border-xon-border rounded-2xl p-8 shadow-2xl">
           <div className="text-center mb-8">
@@ -53,23 +55,29 @@ export default function Signup() {
 
           <form onSubmit={handleSubmit} className="space-y-5">
             <div>
-              <label className="block text-sm font-medium text-xon-muted mb-1.5">Username</label>
+              <label htmlFor="signup-username" className="block text-sm font-medium text-xon-muted mb-1.5">Username</label>
               <input
+                id="signup-username"
                 type="text"
+                autoComplete="username"
                 value={username}
                 onChange={(e) => setUsername(e.target.value)}
                 required
                 minLength={3}
                 maxLength={20}
+                pattern="[a-zA-Z0-9_]+"
+                title="Letters, numbers, and underscores only"
                 className="w-full px-4 py-3 rounded-lg bg-xon-darker border border-xon-border text-white placeholder-xon-muted/50 focus:outline-none focus:border-xon-primary focus:ring-1 focus:ring-xon-primary transition-colors"
                 placeholder="Choose a username"
               />
             </div>
 
             <div>
-              <label className="block text-sm font-medium text-xon-muted mb-1.5">Email</label>
+              <label htmlFor="signup-email" className="block text-sm font-medium text-xon-muted mb-1.5">Email</label>
               <input
+                id="signup-email"
                 type="email"
+                autoComplete="email"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 required
@@ -79,9 +87,11 @@ export default function Signup() {
             </div>
 
             <div>
-              <label className="block text-sm font-medium text-xon-muted mb-1.5">Password</label>
+              <label htmlFor="signup-password" className="block text-sm font-medium text-xon-muted mb-1.5">Password</label>
               <input
+                id="signup-password"
                 type="password"
+                autoComplete="new-password"
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 required
@@ -92,9 +102,11 @@ export default function Signup() {
             </div>
 
             <div>
-              <label className="block text-sm font-medium text-xon-muted mb-1.5">Confirm Password</label>
+              <label htmlFor="signup-confirm" className="block text-sm font-medium text-xon-muted mb-1.5">Confirm Password</label>
               <input
+                id="signup-confirm"
                 type="password"
+                autoComplete="new-password"
                 value={confirmPassword}
                 onChange={(e) => setConfirmPassword(e.target.value)}
                 required
@@ -106,7 +118,7 @@ export default function Signup() {
             <button
               type="submit"
               disabled={loading}
-              className="w-full py-3 rounded-lg bg-gradient-to-r from-xon-primary to-orange-600 text-white font-semibold hover:from-xon-primary-hover hover:to-orange-700 transition-all shadow-lg shadow-orange-500/25 disabled:opacity-50 disabled:cursor-not-allowed"
+              className="w-full py-3 rounded-lg bg-gradient-to-r from-xon-primary to-orange-600 text-white font-semibold hover:from-xon-primary-hover hover:to-orange-700 transition-all shadow-lg shadow-orange-500/25 disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
             >
               {loading ? 'Creating account...' : 'Create Account'}
             </button>

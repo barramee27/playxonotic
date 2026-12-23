@@ -282,7 +282,10 @@ LDFLAGS_WASM=$(LDFLAGS_UNIXCOMMON) -s USE_SDL=2 \
                                    -s USE_OGG=1 \
                                    -s USE_VORBIS=1 \
                                    -s USE_FREETYPE=1 \
-                                   -s INITIAL_MEMORY=128mb \
+                                   -msimd128 \
+                                   -flto \
+                                   -s ENVIRONMENT=web \
+                                   -s INITIAL_MEMORY=256mb \
                                    -s MAXIMUM_MEMORY=4gb \
                                    -s FULL_ES3 \
                                    -s MIN_WEBGL_VERSION=2 \
@@ -591,6 +594,10 @@ $(EXE_SDL): $(OBJ_SDL) $(OBJ_ICON)
 $(EXE_WASM): $(OBJ_WASM) $(OBJ_ICON)
 	$(CHECKLEVEL2)
 	$(DO_LD)
+	@ver=$$(sed -n "s/.*WASM_CODE_VER *= *'\([^']*\)'.*/\1/p" ../../../$(EXE_WASM) | head -n 1); \
+	if [ -n "$$ver" ]; then \
+		sed -i "s|src=\"darkplaces-wasm.js\"|src=\"darkplaces-wasm.js?v=$$ver\"|" ../../../$(EXE_WASM); \
+	fi
 
 $(EXE_WASMJS): $(OBJ_WASM) $(OBJ_ICON)
 	$(CHECKLEVEL2)

@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, Navigate, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 
 export default function Login() {
@@ -7,8 +7,10 @@ export default function Login() {
   const [password, setPassword] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
-  const { login } = useAuth();
+  const { user, login } = useAuth();
   const navigate = useNavigate();
+
+  if (user) return <Navigate to="/play" replace />;
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -16,7 +18,7 @@ export default function Login() {
     setError(null);
     try {
       await login(email, password);
-      navigate('/');
+      navigate('/play');
     } catch (err) {
       setError(err.message);
     } finally {
@@ -25,7 +27,7 @@ export default function Login() {
   };
 
   return (
-    <div className="min-h-screen flex items-center justify-center px-4 pt-16">
+    <div className="flex-1 flex items-center justify-center px-4 pt-24 pb-12">
       <div className="w-full max-w-md">
         <div className="bg-xon-card border border-xon-border rounded-2xl p-8 shadow-2xl">
           <div className="text-center mb-8">
@@ -44,9 +46,11 @@ export default function Login() {
 
           <form onSubmit={handleSubmit} className="space-y-5">
             <div>
-              <label className="block text-sm font-medium text-xon-muted mb-1.5">Email</label>
+              <label htmlFor="login-email" className="block text-sm font-medium text-xon-muted mb-1.5">Email</label>
               <input
+                id="login-email"
                 type="email"
+                autoComplete="email"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 required
@@ -56,9 +60,11 @@ export default function Login() {
             </div>
 
             <div>
-              <label className="block text-sm font-medium text-xon-muted mb-1.5">Password</label>
+              <label htmlFor="login-password" className="block text-sm font-medium text-xon-muted mb-1.5">Password</label>
               <input
+                id="login-password"
                 type="password"
+                autoComplete="current-password"
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 required
@@ -70,7 +76,7 @@ export default function Login() {
             <button
               type="submit"
               disabled={loading}
-              className="w-full py-3 rounded-lg bg-gradient-to-r from-xon-primary to-orange-600 text-white font-semibold hover:from-xon-primary-hover hover:to-orange-700 transition-all shadow-lg shadow-orange-500/25 disabled:opacity-50 disabled:cursor-not-allowed"
+              className="w-full py-3 rounded-lg bg-gradient-to-r from-xon-primary to-orange-600 text-white font-semibold hover:from-xon-primary-hover hover:to-orange-700 transition-all shadow-lg shadow-orange-500/25 disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
             >
               {loading ? 'Logging in...' : 'Log In'}
             </button>

@@ -4,62 +4,54 @@ set -e
 VPS_HOST="34.15.181.87"
 VPS_USER="barramee27"
 VPS_DIR="/var/www/playxonotic"
+RSYNC_OPTS="-avz --no-o --no-g --rsync-path='sudo rsync'"
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
 echo "=== Building frontend ==="
-cd ../frontend
+cd "${SCRIPT_DIR}/../frontend"
 npm run build
+# Pre-compress hashed JS/CSS assets for nginx gzip_static
+find dist/assets -type f \( -name '*.js' -o -name '*.css' \) -exec gzip -9 -k -f {} +
 echo "Frontend built."
 
-echo "=== Deploying to VPS ==="
+echo "=== Deploying to GCP (${VPS_USER}@${VPS_HOST}) ==="
 
-# Upload backend (includes new save model + routes)
 echo "Uploading backend..."
-rsync -avz --exclude='node_modules' --exclude='.env' ../backend/ ${VPS_USER}@${VPS_HOST}:${VPS_DIR}/backend/
+rsync -avz --no-o --no-g --rsync-path="sudo rsync" --exclude='node_modules' --exclude='.env' \
+  "${SCRIPT_DIR}/../backend/" "${VPS_USER}@${VPS_HOST}:${VPS_DIR}/backend/"
 
-# Upload frontend build
 echo "Uploading frontend..."
-rsync -avz ../frontend/dist/ ${VPS_USER}@${VPS_HOST}:${VPS_DIR}/frontend/
+rsync -avz --no-o --no-g --omit-dir-times --rsync-path="sudo rsync" \
+  "${SCRIPT_DIR}/../frontend/dist/" "${VPS_USER}@${VPS_HOST}:${VPS_DIR}/frontend/"
+ssh "${VPS_USER}@${VPS_HOST}" "sudo chown -R ubuntu:ubuntu ${VPS_DIR}/frontend/"
 
-# Upload proxy
 echo "Uploading proxy..."
-rsync -avz --exclude='node_modules' --exclude='.env' ../proxy/ ${VPS_USER}@${VPS_HOST}:${VPS_DIR}/proxy/
+rsync -avz --no-o --no-g --rsync-path="sudo rsync" --exclude='node_modules' --exclude='.env' \
+  "${SCRIPT_DIR}/../proxy/" "${VPS_USER}@${VPS_HOST}:${VPS_DIR}/proxy/"
 
-# Upload nginx config (from deploy dir; cwd is frontend/ after build)
-echo "Uploading nginx config..."
-rsync -avz ../deploy/nginx.conf ${VPS_USER}@${VPS_HOST}:/etc/nginx/sites-available/playxonotic
-
-# Upload rebuilt game WASM files (if present)
-GAME_BUILD="../../xonotic-web-port/source/darkplaces"
+GAME_BUILD="${SCRIPT_DIR}/../../xonotic-web-port/source/darkplaces"
 if [ -f "${GAME_BUILD}/darkplaces-wasm.html" ]; then
+  echo "Pre-compressing game HTML/JS/WASM..."
+  gzip -9 -k -f "${GAME_BUILD}/darkplaces-wasm.html" "${GAME_BUILD}/darkplaces-wasm.js" "${GAME_BUILD}/darkplaces-wasm.wasm"
   echo "Uploading rebuilt game WASM files..."
-  rsync -avz ${GAME_BUILD}/darkplaces-wasm.html ${GAME_BUILD}/darkplaces-wasm.js ${GAME_BUILD}/darkplaces-wasm.wasm ${VPS_USER}@${VPS_HOST}:${VPS_DIR}/game/
+  rsync -avz --no-o --no-g --rsync-path="sudo rsync" \
+    "${GAME_BUILD}/darkplaces-wasm.html" "${GAME_BUILD}/darkplaces-wasm.html.gz" \
+    "${GAME_BUILD}/darkplaces-wasm.js" "${GAME_BUILD}/darkplaces-wasm.js.gz" \
+    "${GAME_BUILD}/darkplaces-wasm.wasm" "${GAME_BUILD}/darkplaces-wasm.wasm.gz" \
+    "${VPS_USER}@${VPS_HOST}:${VPS_DIR}/game/"
   if [ -f "${GAME_BUILD}/darkplaces-wasm.data" ]; then
-    rsync -avz ${GAME_BUILD}/darkplaces-wasm.data ${VPS_USER}@${VPS_HOST}:${VPS_DIR}/game/
+    rsync -avz --no-o --no-g --rsync-path="sudo rsync" \
+      "${GAME_BUILD}/darkplaces-wasm.data" "${VPS_USER}@${VPS_HOST}:${VPS_DIR}/game/"
   fi
+  ssh "${VPS_USER}@${VPS_HOST}" "sudo chown ubuntu:ubuntu ${VPS_DIR}/game/darkplaces-wasm.*"
   echo "Game files uploaded."
 else
   echo "No rebuilt game files found -- skipping game upload."
-  echo "  Build with: cd xonotic-web-port && bash build-wasm.sh"
 fi
 
-# Optional: sync pk3/d0pk mirrors VPS /game/data (set GAME_DATA_DIR locally)
-if [ -n "${GAME_DATA_DIR}" ] && [ -d "${GAME_DATA_DIR}" ]; then
-  echo "Uploading game data from GAME_DATA_DIR=${GAME_DATA_DIR}..."
-  rsync -avz --progress "${GAME_DATA_DIR}/" ${VPS_USER}@${VPS_HOST}:${VPS_DIR}/game/data/
-fi
+echo "Restarting backend & proxy via PM2..."
+ssh "${VPS_USER}@${VPS_HOST}" "sudo pm2 restart xon-backend xon-proxy && sudo nginx -t && sudo systemctl reload nginx"
 
 echo ""
 echo "=== Deploy complete ==="
-echo ""
-echo "SSH into VPS and run:"
-echo "  cd ${VPS_DIR}/backend && npm install --production"
-echo "  cd ${VPS_DIR}/proxy && npm install --production"
-echo "  Create .env files in backend/ and proxy/ (if not already done)"
-echo "  ln -sf /etc/nginx/sites-available/playxonotic /etc/nginx/sites-enabled/"
-echo "  rm -f /etc/nginx/sites-enabled/default"
-echo "  nginx -t && systemctl reload nginx"
-echo "  pm2 restart xon-backend xon-proxy || ("
-echo "    pm2 start ${VPS_DIR}/backend/src/index.js --name xon-backend"
-echo "    pm2 start ${VPS_DIR}/proxy/index.js --name xon-proxy"
-echo "  )"
-echo "  pm2 save && pm2 startup"
