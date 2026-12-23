@@ -2,7 +2,7 @@ import { useState, useEffect } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { Navigate } from 'react-router-dom';
 
-const WASM_CODE_VER = '20261223c';
+const WASM_CODE_VER = '20261223d';
 const DATA_CACHE_VER = '20261223b';
 const DATA_CACHE_DB = 'playxonotic-asset-cache-v1';
 

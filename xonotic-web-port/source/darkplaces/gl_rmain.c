@@ -1369,7 +1369,7 @@ static void R_SetupShader_SetPermutationGLSL(unsigned int mode, uint64_t permuta
 					permutation -= j;
 					r_glsl_permutation = R_GLSL_FindPermutation(mode, permutation);
 					if (!r_glsl_permutation->compiled)
-						R_GLSL_CompilePermutation(perm, mode, permutation);
+						R_GLSL_CompilePermutation(r_glsl_permutation, mode, permutation);
 					if (r_glsl_permutation->program)
 						break;
 				}
@@ -5540,10 +5540,20 @@ void R_UpdateVariables(void)
 				VID_BuildGammaTables(&ramp[0], RAMPWIDTH);
 				for(i = 0; i < RAMPWIDTH; ++i)
 				{
-					rampbgr[i][0] = (unsigned char) (ramp[i + 2 * RAMPWIDTH] * 255.0 / 65535.0 + 0.5);
-					rampbgr[i][1] = (unsigned char) (ramp[i + RAMPWIDTH] * 255.0 / 65535.0 + 0.5);
-					rampbgr[i][2] = (unsigned char) (ramp[i] * 255.0 / 65535.0 + 0.5);
-					rampbgr[i][3] = 0;
+					if (vid.forcetextype == TEXTYPE_RGBA)
+					{
+						rampbgr[i][0] = (unsigned char) (ramp[i] * 255.0 / 65535.0 + 0.5);
+						rampbgr[i][1] = (unsigned char) (ramp[i + RAMPWIDTH] * 255.0 / 65535.0 + 0.5);
+						rampbgr[i][2] = (unsigned char) (ramp[i + 2 * RAMPWIDTH] * 255.0 / 65535.0 + 0.5);
+						rampbgr[i][3] = 255;
+					}
+					else
+					{
+						rampbgr[i][0] = (unsigned char) (ramp[i + 2 * RAMPWIDTH] * 255.0 / 65535.0 + 0.5);
+						rampbgr[i][1] = (unsigned char) (ramp[i + RAMPWIDTH] * 255.0 / 65535.0 + 0.5);
+						rampbgr[i][2] = (unsigned char) (ramp[i] * 255.0 / 65535.0 + 0.5);
+						rampbgr[i][3] = 0;
+					}
 				}
 				if (r_texture_gammaramps)
 				{
@@ -5551,7 +5561,7 @@ void R_UpdateVariables(void)
 				}
 				else
 				{
-					r_texture_gammaramps = R_LoadTexture2D(r_main_texturepool, "gammaramps", RAMPWIDTH, 1, &rampbgr[0][0], TEXTYPE_BGRA, TEXF_FORCELINEAR | TEXF_CLAMP | TEXF_PERSISTENT, -1, NULL);
+					r_texture_gammaramps = R_LoadTexture2D(r_main_texturepool, "gammaramps", RAMPWIDTH, 1, &rampbgr[0][0], vid.forcetextype == TEXTYPE_RGBA ? TEXTYPE_RGBA : TEXTYPE_BGRA, TEXF_FORCELINEAR | TEXF_CLAMP | TEXF_PERSISTENT, -1, NULL);
 				}
 			}
 		}

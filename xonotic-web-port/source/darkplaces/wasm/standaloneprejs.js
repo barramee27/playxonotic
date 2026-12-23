@@ -37,6 +37,7 @@ var xonotic_args = [
 	"+vid_resizable", "1",
 	"+r_glsl_deluxemapping", "1",
 	"+r_hdr_scenebrightness", "1",
+	"+r_ambient", "0",
 	"+r_viewfbo", "0",
 	"+r_water", "1",
 	"+r_water_resolutionmultiplier", "0.5",
@@ -172,8 +173,54 @@ function cloudSaveGetApiBase() {
 	try { return window.location.origin; } catch (e) { return ''; }
 }
 
+var GFX_MIGRATION_MARKER = '/home/web_user/.xonotic/data/.gfx_migrated_20261223d';
+var LEGACY_GFX_CVARS = {
+	r_ambient: true,
+	vid_sRGB: true,
+	r_viewfbo: true,
+	gl_picmip: true,
+	v_gamma: true,
+	r_motionblur: true,
+	r_coronas_occlusionquery: true
+};
+
+// One-time cleanup of poisoned graphics cvars saved by older broken WASM builds
+// (preserves all keybinds, player name, sensitivity, HUD, and gameplay settings).
+function migrateLegacyGraphicsConfig() {
+	try {
+		if (fileExistsInFS(GFX_MIGRATION_MARKER)) return;
+		var cfgPath = '/home/web_user/.xonotic/data/config.cfg';
+		if (fileExistsInFS(cfgPath)) {
+			var raw = FS.readFile(cfgPath, { encoding: 'utf8' });
+			var lines = raw.split(/\r?\n/);
+			var out = [];
+			var changed = false;
+			for (var i = 0; i < lines.length; i++) {
+				var m = lines[i].match(/^\s*"?([A-Za-z0-9_]+)"?\s+/);
+				if (m && LEGACY_GFX_CVARS[m[1]]) {
+					changed = true;
+					continue;
+				}
+				out.push(lines[i]);
+			}
+			if (changed) {
+				FS.writeFile(cfgPath, out.join('\n'));
+				_lastUploadedSave = null; // allow cleaned config to sync back to cloud
+				if (_isDebug) console.log('Migrated legacy graphics cvars in config.cfg');
+			}
+		}
+		FS.writeFile(GFX_MIGRATION_MARKER, '1');
+		syncLocalIdbfs();
+	} catch (e) {
+		if (_isDebug) console.warn('Legacy config migration skipped:', e);
+	}
+}
+
 function cloudSaveRestore(depName) {
-	if (!_cloudToken) return;
+	if (!_cloudToken) {
+		migrateLegacyGraphicsConfig();
+		return;
+	}
 	Module.addRunDependency(depName);
 	fetch(cloudSaveGetApiBase() + '/api/save', {
 		method: 'GET',
@@ -208,6 +255,7 @@ function cloudSaveRestore(depName) {
 	}).catch(function () {
 		if (_isDebug) console.warn('Cloud save fetch failed (network).');
 	}).finally(function () {
+		migrateLegacyGraphicsConfig();
 		Module.removeRunDependency(depName);
 	});
 }
@@ -481,16 +529,15 @@ Module['preRun'].push(function () {
 	try { FS.mkdir("/home/web_user/.xonotic/data"); } catch (e) {}
 	try { FS.symlink("/home/web_user", "/save"); } catch (e) {}
 
-	// Sync persistent filesystem, then restore cloud save
+	// Sync persistent filesystem, then restore cloud save before releasing idbfs_sync
 	Module.addRunDependency('idbfs_sync');
 	FS.syncfs(true, function (err) {
 		if (err && _isDebug) console.error("FS.syncfs error:", err);
-		Module.removeRunDependency('idbfs_sync');
 
-		// After local FS is synced, restore cloud save (overwrites local if newer)
+		// Add cloud_save_restore dependency BEFORE removing idbfs_sync so callMain() waits for it
 		cloudSaveRestore('cloud_save_restore');
-		// Start auto-save interval once engine begins
 		startCloudAutoSave();
+		Module.removeRunDependency('idbfs_sync');
 	});
 
 	/* No packaged .data (no --preload-file bundle): start HTTP pk3 fetch in this preRun. */
